@@ -581,6 +581,67 @@
 		padding: 0.5rem 1.5rem;
 	}
 
+	/* Compact TV side navigation: everything fits in one screen height (Logout was
+	   cut off), smaller logo, full-width items with a clear focus state. The id keeps
+	   these rules above BeerCSS's nav.left styles. */
+	#left-nav.tv-nav {
+		inline-size: 6rem;
+		min-inline-size: 6rem;
+		block-size: 100vh;
+		padding: 0.75rem 0.5rem;
+		gap: 0.25rem;
+		justify-content: flex-start;
+		overflow: hidden;
+	}
+
+	#left-nav.tv-nav > header {
+		padding: 0.25rem 0 0.75rem;
+		margin: 0;
+	}
+
+	#left-nav.tv-nav > header :global(svg) {
+		width: 2.75rem;
+		height: 2.75rem;
+	}
+
+	#left-nav.tv-nav > a {
+		inline-size: 100%;
+		padding: 0.3rem 0;
+		gap: 0.15rem;
+		border-radius: 0.75rem;
+		outline: 2px solid transparent;
+		transition:
+			background-color 0.15s ease,
+			outline-color 0.15s ease;
+	}
+
+	#left-nav.tv-nav > a > i {
+		font-size: 1.35rem;
+		inline-size: auto;
+		block-size: auto;
+		padding: 0.2rem 0.9rem;
+	}
+
+	#left-nav.tv-nav > a > div {
+		font-size: 0.7rem;
+		line-height: 1.2;
+		max-inline-size: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	#left-nav.tv-nav > a:focus {
+		outline: 2px solid var(--primary);
+		background-color: var(--surface-container-highest);
+	}
+
+	/* Push Settings / Login / Logout to the bottom of the panel. */
+	#left-nav.tv-nav > .divider {
+		margin: auto 0.5rem 0.25rem;
+		inline-size: calc(100% - 1rem);
+	}
+
 	.pip {
 		position: fixed;
 		bottom: 10px;
