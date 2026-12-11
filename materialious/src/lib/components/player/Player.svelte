@@ -266,15 +266,6 @@
 
 			setActiveAudioTrack(player);
 			setActiveVideoTrack(player);
-
-			if ($playerAutoPlayStore) {
-				console.log('[Materialious Player] Triggering play from loaded event');
-				playerElement?.play()?.catch((err) => console.error('[Materialious Player] play rejected:', err));
-			}
-		});
-
-		player.addEventListener('buffering', (event) => {
-			console.log('[Materialious Player] Buffering state:', (event as CustomEvent).buffering);
 		});
 
 		if (!data.video.liveNow) {
@@ -326,16 +317,6 @@
 				console.log('[Materialious Player] player.load dashUrl completed!');
 			}
 
-			if ($playerAutoPlayStore && playerElement) {
-				try {
-					console.log('[Materialious Player] Explicitly triggering playerElement.play()...');
-					await playerElement.play();
-					console.log('[Materialious Player] Explicit play succeeded!');
-				} catch (err) {
-					console.error('[Materialious Player] Explicit play error:', err);
-				}
-			}
-
 			if (data.content.timestamps) {
 				try {
 					player.addChaptersTrack(
@@ -360,6 +341,21 @@
 
 		if ($playerDefaultPlaybackSpeed && playerElement) {
 			playerElement.playbackRate = $playerDefaultPlaybackSpeed;
+		}
+
+		await autoPlayAfterLoad();
+	}
+
+	// Single place that starts autoplay, called once player.load() has resolved.
+	// Previously play() was triggered both from Shaka's 'loaded' event and right
+	// after load(), which raced and could reject with AbortError.
+	async function autoPlayAfterLoad() {
+		if (!$playerAutoPlayStore || !playerElement || !playerElement.paused) return;
+
+		try {
+			await playerElement.play();
+		} catch (err) {
+			console.error('[Materialious Player] autoplay rejected:', err);
 		}
 	}
 
@@ -494,9 +490,11 @@
 			console.error('[SHAKA PLAYER ERROR]', error.code, error.severity, error.category, error.message, error.data);
 		});
 
-		window.addEventListener('unhandledrejection', (e) => {
-			console.error('[UNHANDLED PROMISE REJECTION]', e.reason);
+		player?.addEventListener('buffering', (event) => {
+			console.log('[Materialious Player] Buffering state:', (event as CustomEvent).buffering);
 		});
+
+		window.addEventListener('unhandledrejection', onUnhandledRejection);
 
 		playerElement?.addEventListener('volumechange', saveVolumePreference);
 
@@ -769,7 +767,7 @@
 						}
 					}
 					await player.load(streamUrl, await getPlaybackHistory());
-					if (playerElement) await playerElement.play();
+					await autoPlayAfterLoad();
 					console.log('[Materialious Player] formatStream fallback succeeded!');
 					return;
 				} catch (fallbackError) {
@@ -810,7 +808,12 @@
 		updateWatchHistory(data.video.videoId, playerElement.currentTime);
 	}
 
+	function onUnhandledRejection(e: PromiseRejectionEvent) {
+		console.error('[UNHANDLED PROMISE REJECTION]', e.reason);
+	}
+
 	onDestroy(async () => {
+		window.removeEventListener('unhandledrejection', onUnhandledRejection);
 		await releaseKeepAwake();
 
 		if (Capacitor.getPlatform() === 'android') {
