@@ -48,6 +48,8 @@ function cleanText(text: string): string {
 	return text
 		.replace(/<[^>]*>/g, '')
 		.replace(/&(amp|lt|gt|quot|#39|apos|nbsp);/g, (match) => entities[match] ?? match)
+		// Some manual captions pad lines with zero-width spaces.
+		.replace(/[\u200B-\u200D\uFEFF]/g, '')
 		.replace(/\s+/g, ' ')
 		.trim();
 }
@@ -62,6 +64,7 @@ function parseWords(vtt: string): Word[] {
 	const words: Word[] = [];
 	const blocks = vtt.replace(/\r/g, '').split(/\n{2,}/);
 	let lastRow = '';
+	let lastCue = '';
 
 	for (const block of blocks) {
 		const rows = block.split('\n');
@@ -75,8 +78,14 @@ function parseWords(vtt: string): Word[] {
 			continue;
 		}
 
+		// Styled captions can repeat a cue with the same timing and text (outline + fill).
+		const cueRows = rows.slice(timingIndex + 1);
+		const cueKey = `${start}|${end}|${cueRows.map(cleanText).join('|')}`;
+		if (cueKey === lastCue) continue;
+		lastCue = cueKey;
+
 		let cueStart = true;
-		for (const row of rows.slice(timingIndex + 1)) {
+		for (const row of cueRows) {
 			const plain = cleanText(row);
 			if (!plain || plain === lastRow) continue;
 			lastRow = plain;

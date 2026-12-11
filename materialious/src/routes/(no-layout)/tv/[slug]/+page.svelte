@@ -83,8 +83,12 @@
 	const upNextTitle = $derived(hasPlaylist ? $_('playlistVideos') : $_('recommendedVideos'));
 
 	// The transcript follows the language being heard (original or an auto-dub).
-	async function ensureTranscript(video: typeof data.video, audioLanguage: string | null) {
-		const caption = pickTranscriptCaption(video.captions ?? [], audioLanguage);
+	async function ensureTranscript(
+		video: typeof data.video,
+		audioLanguage: string | null,
+		originalLanguage: string | null
+	) {
+		const caption = pickTranscriptCaption(video.captions ?? [], audioLanguage, originalLanguage);
 		const key = `${video.videoId}:${caption?.label ?? ''}`;
 		if (transcriptKey === key) return;
 		transcriptKey = key;
@@ -110,7 +114,9 @@
 
 	// Loaded on first use of the panels, and again if the audio language changes.
 	$effect(() => {
-		if (mode === 'panels') ensureTranscript(data.video, $playerAudioLanguage);
+		if (mode === 'panels') {
+			ensureTranscript(data.video, $playerAudioLanguage, originalAudio?.language ?? null);
+		}
 	});
 
 	function enterPanels() {
