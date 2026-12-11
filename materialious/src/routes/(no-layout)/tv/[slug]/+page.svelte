@@ -478,7 +478,7 @@
 		<div class="tv-drawer-header">
 			<div class="tv-header-info">
 				<h5 class="tv-video-title">{letterCase(data.video.title)}</h5>
-				<p class="tv-video-author">{data.video.author}</p>
+				<div class="tv-video-author">{data.video.author}</div>
 			</div>
 
 			<div class="tv-actions-row">
@@ -548,8 +548,8 @@
 									<span class="rec-badge">{videoLength(rec.lengthSeconds)}</span>
 								{/if}
 							</div>
-							<p class="rec-card-title">{rec.title}</p>
-							<p class="rec-card-meta">{rec.author}</p>
+							<div class="rec-card-title">{rec.title}</div>
+							<div class="rec-card-meta">{rec.author}</div>
 						</button>
 					{/each}
 				</div>
@@ -861,6 +861,7 @@
 		justify-content: flex-start;
 		flex-shrink: 0;
 		width: 11.5rem;
+		gap: 0;
 		height: auto;
 		block-size: auto;
 		min-block-size: 0;
