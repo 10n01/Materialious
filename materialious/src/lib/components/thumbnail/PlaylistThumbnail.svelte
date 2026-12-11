@@ -10,9 +10,12 @@
 
 	interface Props {
 		playlist: Playlist | PlaylistPage;
+		// Cover resolved elsewhere, for playlists whose API entry has no thumbnail
+		// (Invidious personal playlists).
+		cover?: string;
 	}
 
-	let { playlist }: Props = $props();
+	let { playlist, cover }: Props = $props();
 
 	const playlistLink = resolve('/(app)/playlist/[slug]', { slug: playlist.playlistId });
 
@@ -24,9 +27,9 @@
 		return playlist.playlistThumbnail;
 	}
 
-	let thumbnailSrc = $state(getThumbnailSrc());
+	let thumbnailSrc = $derived(getThumbnailSrc() || cover || '');
 
-	const thumbnail = new Avatar({ src: imageHandleCors(thumbnailSrc) });
+	const thumbnail = new Avatar({ src: () => imageHandleCors(thumbnailSrc) });
 </script>
 
 <a href={playlistLink} style="width: 100%; overflow: hidden;min-height:100px;" class="wave">

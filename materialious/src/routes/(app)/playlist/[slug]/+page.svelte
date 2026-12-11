@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { resolveWatchPath } from '#lib/paths';
-	import { isAndroidTv, unsafeRandomItem } from '#lib/utils';
+	import { isAndroidTv, keyCodeMap, unsafeRandomItem } from '#lib/utils';
+	import { getNextFocus } from '@bbc/tv-lrud-spatial';
+	import { tick } from 'svelte';
 	import { cleanNumber } from '#lib/numbers';
 	import { playlistSettingsStore } from '#lib/store';
 	import { _ } from '#lib/i18n/index';
@@ -21,10 +23,71 @@
 
 	const slug = $derived(page.params.slug as string);
 
-	data.streamed.details?.then((result: any) => {
+	const tv = isAndroidTv();
+	let tvHeader: HTMLElement | undefined = $state();
+
+	data.streamed.details?.then(async (result: any) => {
 		playlist = result;
 		loaded = true;
+
+		// On TV, start on the Play button so OK plays the playlist straight away.
+		if (tv) {
+			await tick();
+			focusTvHeader();
+		}
 	});
+
+	function focusTvHeader() {
+		tvHeader?.querySelector<HTMLElement>('button, a')?.focus();
+	}
+
+	function focusLeftNav(event: KeyboardEvent) {
+		// No nav item is active on a single playlist page; land on "Playlists".
+		const navItem =
+			document.querySelector<HTMLElement>('#left-nav a.active') ??
+			document.querySelector<HTMLElement>('#left-nav a[href$="/playlists"]');
+		if (navItem) {
+			event.preventDefault();
+			navItem.focus();
+		}
+	}
+
+	// D-Pad inside the TV header: Left/Right between Play and Shuffle,
+	// Down into the video grid, Left past the first button to the side navigation.
+	function handleTvHeaderKeyDown(event: KeyboardEvent) {
+		const keyCode = keyCodeMap[event.key];
+		if (!keyCode || keyCode === 13 || !tvHeader) return;
+
+		if (keyCode === 40) {
+			const firstItem = document.querySelector<HTMLElement>('.grid article[tabindex="0"]');
+			if (firstItem) {
+				event.preventDefault();
+				firstItem.focus();
+			}
+			return;
+		}
+
+		const next = getNextFocus(event.target as Element, keyCode, tvHeader);
+		if (next instanceof HTMLElement) {
+			event.preventDefault();
+			next.focus();
+		} else if (keyCode === 37) {
+			focusLeftNav(event);
+		}
+	}
+
+	// ItemsList moves focus inside the grid and prevents default when it can.
+	// Keys it could not use bubble here: Up from the top row returns to the header,
+	// Left from the first column goes to the side navigation.
+	function handleTvListKeyDown(event: KeyboardEvent) {
+		if (event.defaultPrevented) return;
+		if (event.key === 'ArrowUp') {
+			event.preventDefault();
+			focusTvHeader();
+		} else if (event.key === 'ArrowLeft') {
+			focusLeftNav(event);
+		}
+	}
 
 	async function loadLastWatched() {
 		const videoIds = playlist.videos.map((video: any) => video.videoId);
@@ -52,6 +115,49 @@
 
 {#if !loaded}
 	<PageLoading />
+{:else if tv}
+	<article
+		class="border padding tv-playlist-header"
+		bind:this={tvHeader}
+		onkeydown={handleTvHeaderKeyDown}
+	>
+		<nav class="no-wrap">
+			{#if playlist.videos.length > 0}
+				<button onclick={loadLastWatched} class="tv-header-button">
+					<i>play_arrow</i>
+					<span>{$_('playlist.playVideos')}</span>
+				</button>
+				<a
+					href={resolveWatchPath(
+						unsafeRandomItem(playlist.videos).videoId,
+						playlist.info.playlistId
+					)}
+					onclick={() =>
+						playlistSettingsStore.set({
+							[playlist.info.playlistId]: { shuffle: true, loop: false }
+						})}
+					class="button tv-header-button surface-container-highest"
+				>
+					<i>shuffle</i>
+					<span>{$_('playlist.shuffleVideos')}</span>
+				</a>
+			{/if}
+			<div class="max tv-header-text">
+				<h5 class="no-margin">{playlist.info.title}</h5>
+				<p class="no-margin">
+					{cleanNumber(playlist.info.viewCount)}
+					{$_('views')} • {playlist.info.videoCount}
+					{$_('videos')}
+				</p>
+			</div>
+		</nav>
+	</article>
+
+	<div class="space"></div>
+
+	<div onkeydown={handleTvListKeyDown} role="presentation">
+		<ItemsList items={playlist.videos} playlistId={playlist.info.playlistId} />
+	</div>
 {:else}
 	<article class="border padding">
 		{#if playlist.videos.length > 0}
@@ -134,3 +240,35 @@
 
 	<ItemsList items={playlist.videos} playlistId={playlist.info.playlistId} />
 {/if}
+
+<style>
+	.tv-playlist-header nav {
+		gap: 1rem;
+		align-items: center;
+	}
+
+	.tv-header-button {
+		height: 3.25rem;
+		padding: 0 1.5rem;
+		font-size: 1.05rem;
+		transition: transform 0.15s ease;
+	}
+
+	.tv-header-button:focus,
+	.tv-header-button:focus-visible {
+		outline: 3px solid var(--primary) !important;
+		outline-offset: 3px;
+		transform: scale(1.05);
+	}
+
+	.tv-header-text {
+		margin-left: 0.5rem;
+		min-width: 0;
+	}
+
+	.tv-header-text h5 {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+</style>
