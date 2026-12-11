@@ -41,7 +41,6 @@
 	let isSeeking = false;
 	let lastUpdate = 0;
 
-	const hasChapters = $derived(data.content.timestamps.length > 0);
 	const hasPlaylist = $derived(!!data.playlistId && data.playlistId in $playlistCacheStore);
 	const recommendedList = $derived(data.video.recommendedVideos ?? []);
 	const hasRecommended = $derived(recommendedList.length > 0);
@@ -212,9 +211,7 @@
 		if (playerElement) currentSpeed = playerElement.playbackRate || 1.0;
 
 		tick().then(() => {
-			const focusTarget = infoPanel?.querySelector<HTMLElement>(
-				'.rec-card, .tv-speed-chip, .tv-action-chip'
-			);
+			const focusTarget = infoPanel?.querySelector<HTMLElement>('.tv-chip');
 			if (focusTarget) {
 				focusTarget.focus();
 				focusTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -244,11 +241,6 @@
 	function goToRecommended(videoId: string) {
 		closeInfo();
 		goto(resolveWatchPath(videoId), { replace: true });
-	}
-
-	function activateChapter(timestamp: { time: number }) {
-		if (playerElement) playerElement.currentTime = timestamp.time;
-		closeInfo();
 	}
 
 	function startSeeking(direction: 'left' | 'right') {
@@ -483,7 +475,6 @@
 		role="dialog"
 		aria-label={data.video.title}
 	>
-		<!-- Top Controls & Video Header -->
 		<div class="tv-drawer-header">
 			<div class="tv-header-info">
 				<h5 class="tv-video-title">{letterCase(data.video.title)}</h5>
@@ -491,38 +482,36 @@
 			</div>
 
 			<div class="tv-actions-row">
-				<!-- CC Toggle -->
 				<button
 					type="button"
-					class="tv-action-chip"
+					class="tv-chip"
 					class:active={$activeCaptionTrack !== null}
 					onclick={handleToggleCC}
 					aria-label="Bật hoặc tắt phụ đề"
 				>
 					<i>{$activeCaptionTrack !== null ? 'closed_caption' : 'closed_caption_disabled'}</i>
-					<span>CC: {$activeCaptionTrack !== null ? 'Bật' : 'Tắt'}</span>
+					<span>CC</span>
 				</button>
 
 				{#if hasVietnameseDub}
 					<button
 						type="button"
-						class="tv-action-chip"
+						class="tv-chip"
 						class:active={listeningVietnamese}
 						onclick={handleToggleAudio}
 						aria-label="Chuyển giữa âm thanh gốc và lồng tiếng Việt"
 					>
 						<i>record_voice_over</i>
-						<span>Âm thanh: {listeningVietnamese ? 'Tiếng Việt' : 'Gốc'}</span>
+						<span>{listeningVietnamese ? 'Tiếng Việt' : 'Gốc'}</span>
 					</button>
 				{/if}
 
-				<!-- Playback Speed -->
-				<div class="tv-speed-group">
-					<span class="tv-speed-label">Tốc độ:</span>
+				<div class="tv-speed-group" role="group" aria-label="Tốc độ">
+					<i>speed</i>
 					{#each speeds as s (s)}
 						<button
 							type="button"
-							class="tv-speed-chip"
+							class="tv-chip tv-speed-chip"
 							class:active={Math.abs(currentSpeed - s) < 0.05}
 							onclick={() => setSpeed(s)}
 						>
@@ -531,10 +520,9 @@
 					{/each}
 				</div>
 
-				<!-- Close Button -->
 				<button
 					type="button"
-					class="circle tv-action-chip tv-close-btn"
+					class="tv-chip tv-close-btn"
 					aria-label={$_('player.closePlayer')}
 					onclick={closeInfo}
 				>
@@ -543,100 +531,30 @@
 			</div>
 		</div>
 
-		<!-- Horizontal Shelves Area -->
-		<div class="tv-drawer-body">
-			<!-- Chapters Shelf -->
-			{#if hasChapters}
-				<div class="tv-shelf-section">
-					<h6 class="tv-shelf-title">{$_('player.chapters')}</h6>
-					<div class="tv-shelf-row">
-						{#each data.content.timestamps as timestamp, index (timestamp)}
-							{@const isCurrent =
-								playerCurrentTime >= timestamp.time &&
-								(playerCurrentTime <= timestamp.endTime || timestamp.endTime === -1)}
-							<button
-								type="button"
-								class="tv-chapter-chip"
-								class:active={isCurrent}
-								onclick={() => activateChapter(timestamp)}
-							>
-								<span class="tv-chapter-time">{timestamp.timePretty}</span>
-								<span class="tv-chapter-name">{timestamp.title}</span>
-							</button>
-						{/each}
-					</div>
+		{#if hasRecommended}
+			<div class="tv-shelf-section">
+				<h6 class="tv-shelf-title">{$_('recommendedVideos')}</h6>
+				<div class="tv-shelf-row">
+					{#each recommendedList as rec, index (`${index}:${rec.videoId}`)}
+						{@const thumbUrl = imageHandleCors(getBestLandscapeThumbnail(rec.videoThumbnails))}
+						<button type="button" class="rec-card" onclick={() => goToRecommended(rec.videoId)}>
+							<div class="rec-thumb-wrap">
+								{#if thumbUrl}
+									<img src={thumbUrl} alt="" loading="lazy" />
+								{:else}
+									<div class="rec-thumb-placeholder"><i>play_arrow</i></div>
+								{/if}
+								{#if rec.lengthSeconds}
+									<span class="rec-badge">{videoLength(rec.lengthSeconds)}</span>
+								{/if}
+							</div>
+							<p class="rec-card-title">{rec.title}</p>
+							<p class="rec-card-meta">{rec.author}</p>
+						</button>
+					{/each}
 				</div>
-			{/if}
-
-			<!-- Recommended Videos Shelf -->
-			{#if hasRecommended}
-				<div class="tv-shelf-section">
-					<h6 class="tv-shelf-title">{$_('recommendedVideos')}</h6>
-					<div class="tv-shelf-row">
-						{#each recommendedList as rec (rec.videoId)}
-							{@const thumbUrl = imageHandleCors(
-								getBestLandscapeThumbnail(rec.videoThumbnails)
-							)}
-							<button
-								type="button"
-								class="rec-card"
-								onclick={() => goToRecommended(rec.videoId)}
-							>
-								<div class="rec-thumb-wrap">
-									{#if thumbUrl}
-										<img src={thumbUrl} alt={rec.title} loading="lazy" />
-									{:else}
-										<div class="rec-thumb-placeholder"><i>play_arrow</i></div>
-									{/if}
-									{#if rec.lengthSeconds}
-										<span class="rec-badge">{videoLength(rec.lengthSeconds)}</span>
-									{/if}
-								</div>
-								<div class="rec-card-info">
-									<p class="rec-card-title">{rec.title}</p>
-									<p class="rec-card-meta">{rec.author}</p>
-								</div>
-							</button>
-						{/each}
-					</div>
-				</div>
-			{/if}
-
-			<!-- Playlist Videos Shelf -->
-			{#if hasPlaylist}
-				<div class="tv-shelf-section">
-					<h6 class="tv-shelf-title">{$_('playlistVideos')}</h6>
-					<div class="tv-shelf-row">
-						{#each $playlistCacheStore[data.playlistId!].videos as plVideo (plVideo.videoId)}
-							{@const thumbUrl = imageHandleCors(
-								getBestLandscapeThumbnail(plVideo.videoThumbnails)
-							)}
-							<button
-								type="button"
-								class="rec-card"
-								class:active={plVideo.videoId === data.video.videoId}
-								onclick={() => goToRecommended(plVideo.videoId)}
-							>
-								<div class="rec-thumb-wrap">
-									{#if thumbUrl}
-										<img src={thumbUrl} alt={plVideo.title} loading="lazy" />
-									{:else}
-										<div class="rec-thumb-placeholder"><i>play_arrow</i></div>
-									{/if}
-									{#if plVideo.lengthSeconds}
-										<span class="rec-badge">{videoLength(plVideo.lengthSeconds)}</span>
-									{/if}
-								</div>
-								<div class="rec-card-info">
-									<p class="rec-card-title">{plVideo.title}</p>
-									<p class="rec-card-meta">{plVideo.author}</p>
-								</div>
-							</button>
-						{/each}
-					</div>
-				</div>
-			{/if}
-		</div>
+			</div>
+		{/if}
 	</article>
 {/if}
 
@@ -783,34 +701,30 @@
 		border-left: 1px solid rgba(255, 255, 255, 0.08);
 	}
 
+	/* Info drawer (full screen): one compact control row, then recommended videos. */
 	#shown-info {
 		position: fixed;
-		bottom: 0;
 		left: 0;
-		width: 100%;
-		max-height: 44%;
+		right: 0;
+		bottom: 0;
 		z-index: 101;
 		display: flex;
 		flex-direction: column;
-		background: rgba(14, 14, 18, 0.94);
-		backdrop-filter: blur(24px);
-		-webkit-backdrop-filter: blur(24px);
-		border-top: 1px solid rgba(255, 255, 255, 0.16);
-		box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.9);
-		border-top-left-radius: 20px;
-		border-top-right-radius: 20px;
-		padding: 0.8rem 1.5rem 1rem 1.5rem;
+		gap: 0.4rem;
+		max-height: 62%;
+		padding: 0.6rem 1.25rem 0.5rem;
 		box-sizing: border-box;
+		background: rgba(14, 14, 18, 0.97);
+		border-top: 1px solid rgba(255, 255, 255, 0.12);
+		border-radius: 1rem 1rem 0 0;
+		box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.8);
 		color: #fff;
 	}
 
 	.tv-drawer-header {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: 1.5rem;
-		padding-bottom: 0.6rem;
-		border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+		gap: 1rem;
 		flex-shrink: 0;
 	}
 
@@ -821,220 +735,162 @@
 
 	.tv-video-title {
 		margin: 0;
-		font-size: 1.1rem;
+		font-size: 0.95rem;
 		font-weight: 700;
+		line-height: 1.3;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
-		color: #fff;
 	}
 
 	.tv-video-author {
-		margin: 0.2rem 0 0 0;
-		font-size: 0.85rem;
-		opacity: 0.75;
+		margin: 0.1rem 0 0;
+		font-size: 0.72rem;
+		color: rgba(255, 255, 255, 0.65);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
-		color: rgba(255, 255, 255, 0.8);
 	}
 
 	.tv-actions-row {
 		display: flex;
 		align-items: center;
-		gap: 0.8rem;
+		gap: 0.4rem;
 		flex-shrink: 0;
 	}
 
-	.tv-action-chip {
+	/* Small pill buttons; sizes are explicit to override BeerCSS button defaults. */
+	.tv-chip {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.4rem;
-		padding: 0.4rem 0.9rem;
-		border-radius: 9999px;
+		justify-content: center;
+		gap: 0.3rem;
+		height: 1.75rem;
+		min-height: 0;
+		min-width: 0;
+		block-size: 1.75rem;
+		min-block-size: 0;
+		min-inline-size: 0;
+		margin: 0;
+		padding: 0 0.65rem;
 		border: 2px solid transparent;
-		background: rgba(255, 255, 255, 0.12);
+		border-radius: 999px;
+		background: rgba(255, 255, 255, 0.1);
 		color: #fff;
-		font-size: 0.85rem;
-		font-weight: 500;
-		cursor: pointer;
-		transition: all 0.15s ease;
+		font-size: 0.72rem;
+		font-weight: 600;
+		line-height: 1;
+		text-transform: none;
+		box-shadow: none;
+		transition:
+			background-color 0.15s ease,
+			border-color 0.15s ease;
 	}
 
-	.tv-action-chip.active {
-		background: var(--primary, #90caf9);
-		color: #000;
-		font-weight: 700;
+	.tv-chip i {
+		font-size: 1rem;
+		inline-size: 1rem;
+		block-size: 1rem;
 	}
 
-	.tv-action-chip:focus {
+	.tv-chip.active {
+		background: var(--primary);
+		color: var(--on-primary);
+	}
+
+	.tv-chip:focus {
 		outline: none;
 		border-color: #fff;
-		transform: scale(1.08);
-		box-shadow: 0 0 14px rgba(255, 255, 255, 0.7);
 	}
 
 	.tv-speed-group {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.35rem;
-		background: rgba(255, 255, 255, 0.08);
-		padding: 0.2rem 0.5rem;
-		border-radius: 9999px;
+		gap: 0.1rem;
+		padding: 0 0.15rem 0 0.5rem;
+		border-radius: 999px;
+		background: rgba(255, 255, 255, 0.06);
 	}
 
-	.tv-speed-label {
-		font-size: 0.8rem;
-		opacity: 0.75;
-		margin-right: 0.25rem;
-		color: #fff;
+	.tv-speed-group > i {
+		font-size: 1rem;
+		color: rgba(255, 255, 255, 0.6);
+		margin-right: 0.15rem;
 	}
 
 	.tv-speed-chip {
-		padding: 0.3rem 0.6rem;
-		border-radius: 9999px;
-		border: 2px solid transparent;
+		padding: 0 0.45rem;
 		background: transparent;
-		color: #fff;
-		font-size: 0.8rem;
-		font-weight: 500;
-		cursor: pointer;
-		transition: all 0.15s ease;
-	}
-
-	.tv-speed-chip.active {
-		background: rgba(255, 255, 255, 0.28);
-		font-weight: 700;
-	}
-
-	.tv-speed-chip:focus {
-		outline: none;
-		border-color: #fff;
-		background: var(--primary, #90caf9);
-		color: #000;
-		transform: scale(1.15);
-		box-shadow: 0 0 14px rgba(255, 255, 255, 0.7);
 	}
 
 	.tv-close-btn {
-		width: 2.2rem;
-		height: 2.2rem;
+		width: 1.75rem;
 		padding: 0;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-	}
-
-	.tv-drawer-body {
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-		overflow-x: hidden;
-		padding-top: 0.6rem;
-		display: flex;
-		flex-direction: column;
-		gap: 0.8rem;
 	}
 
 	.tv-shelf-section {
 		display: flex;
 		flex-direction: column;
-		gap: 0.35rem;
+		gap: 0.25rem;
+		min-height: 0;
 	}
 
 	.tv-shelf-title {
 		margin: 0;
-		font-size: 0.85rem;
+		font-size: 0.68rem;
 		font-weight: 600;
-		opacity: 0.85;
+		letter-spacing: 0.06em;
 		text-transform: uppercase;
-		letter-spacing: 0.6px;
-		color: rgba(255, 255, 255, 0.9);
+		color: rgba(255, 255, 255, 0.6);
 	}
 
 	.tv-shelf-row {
 		display: flex;
-		gap: 1.1rem;
+		gap: 0.75rem;
 		overflow-x: auto;
 		overflow-y: hidden;
-		padding: 0.4rem 0.3rem 0.8rem 0.3rem;
-		scroll-behavior: smooth;
+		padding: 0.2rem 0.2rem 0.3rem;
+		scrollbar-width: none;
 	}
 
-	.tv-chapter-chip {
-		display: inline-flex;
-		flex-direction: column;
-		align-items: flex-start;
-		padding: 0.45rem 0.9rem;
-		border-radius: 10px;
-		border: 2px solid transparent;
-		background: rgba(255, 255, 255, 0.1);
-		color: #fff;
-		white-space: nowrap;
-		cursor: pointer;
-		transition: all 0.15s ease;
-		flex-shrink: 0;
-	}
-
-	.tv-chapter-chip.active {
-		background: var(--primary-container, #1e3a5f);
-		border-color: var(--primary, #90caf9);
-	}
-
-	.tv-chapter-chip:focus {
-		outline: none;
-		border-color: #fff;
-		transform: scale(1.06);
-		box-shadow: 0 0 14px rgba(255, 255, 255, 0.6);
-	}
-
-	.tv-chapter-time {
-		font-size: 0.72rem;
-		opacity: 0.75;
-	}
-
-	.tv-chapter-name {
-		font-size: 0.82rem;
-		font-weight: 600;
-	}
-
+	/* Recommended video card: 16:9 thumbnail, two-line title, channel. */
 	.rec-card {
-		width: 220px;
-		min-width: 220px;
-		max-width: 220px;
-		border-radius: 12px;
-		border: 2px solid transparent;
-		background: rgba(255, 255, 255, 0.08);
-		color: #fff;
-		padding: 0;
-		text-align: left;
-		cursor: pointer;
 		display: flex;
 		flex-direction: column;
-		overflow: hidden;
-		transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+		align-items: stretch;
+		justify-content: flex-start;
 		flex-shrink: 0;
-	}
-
-	.rec-card.active {
-		border-color: var(--primary, #90caf9);
+		width: 11.5rem;
+		height: auto;
+		block-size: auto;
+		min-block-size: 0;
+		margin: 0;
+		padding: 0.25rem;
+		border: 2px solid transparent;
+		border-radius: 0.6rem;
+		background: transparent;
+		color: #fff;
+		text-align: left;
+		text-transform: none;
+		white-space: normal;
+		transition:
+			background-color 0.15s ease,
+			border-color 0.15s ease;
 	}
 
 	.rec-card:focus {
 		outline: none;
-		border-color: #fff;
-		transform: scale(1.07);
-		box-shadow: 0 0 18px rgba(255, 255, 255, 0.7);
-		background: rgba(255, 255, 255, 0.18);
-		z-index: 10;
+		border-color: var(--primary);
+		background: rgba(255, 255, 255, 0.12);
 	}
 
 	.rec-thumb-wrap {
 		position: relative;
 		width: 100%;
 		aspect-ratio: 16 / 9;
-		background: #111;
+		border-radius: 0.4rem;
 		overflow: hidden;
+		background: #222;
 	}
 
 	.rec-thumb-wrap img {
@@ -1055,42 +911,35 @@
 
 	.rec-badge {
 		position: absolute;
-		bottom: 5px;
-		right: 5px;
+		right: 0.25rem;
+		bottom: 0.25rem;
+		padding: 0 0.3rem;
+		border-radius: 0.25rem;
 		background: rgba(0, 0, 0, 0.85);
-		color: #fff;
-		font-size: 0.72rem;
+		font-size: 0.62rem;
 		font-weight: 600;
-		padding: 2px 6px;
-		border-radius: 4px;
-	}
-
-	.rec-card-info {
-		padding: 0.5rem 0.6rem;
-		display: flex;
-		flex-direction: column;
-		gap: 0.2rem;
+		line-height: 1.4;
 	}
 
 	.rec-card-title {
-		margin: 0;
-		font-size: 0.82rem;
+		margin: 0.35rem 0.1rem 0;
+		font-size: 0.74rem;
 		font-weight: 600;
-		line-height: 1.25;
+		line-height: 1.3;
+		min-height: 2.6em;
 		display: -webkit-box;
 		-webkit-line-clamp: 2;
+		line-clamp: 2;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
-		color: #fff;
 	}
 
 	.rec-card-meta {
-		margin: 0;
-		font-size: 0.72rem;
-		opacity: 0.75;
+		margin: 0.1rem 0.1rem 0;
+		font-size: 0.64rem;
+		color: rgba(255, 255, 255, 0.6);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
-		color: rgba(255, 255, 255, 0.8);
 	}
 </style>

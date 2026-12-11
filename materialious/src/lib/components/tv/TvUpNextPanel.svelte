@@ -85,7 +85,8 @@
 <section class="tv-upnext" aria-label={title}>
 	<h6 class="tv-upnext-title">{title}</h6>
 	<div class="tv-upnext-list" bind:this={listElement} onkeydown={handleKeyDown} role="list">
-		{#each videos as video (video.videoId)}
+		<!-- Keyed by position: playlists and recommendations can list a video twice. -->
+		{#each videos as video, index (`${index}:${video.videoId}`)}
 			{@const thumbnail = imageHandleCors(getBestLandscapeThumbnail(video.videoThumbnails))}
 			<button
 				type="button"

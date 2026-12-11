@@ -54,13 +54,13 @@ function processVideos(
 	ignoreVideos: Set<string>,
 	playlistVideos: PlaylistPageVideo[]
 ) {
+	// Mark each video as seen while filtering, so a video repeated within the same page
+	// is dropped too (Invidious can return it more than once).
 	const newVideos = videos.filter((playlistVideo) => {
 		playlistVideo.type = 'video';
-		return playlistVideo.lengthSeconds > 0 && !ignoreVideos.has(playlistVideo.videoId);
-	});
-
-	newVideos.forEach((playlistVideo) => {
+		if (playlistVideo.lengthSeconds <= 0 || ignoreVideos.has(playlistVideo.videoId)) return false;
 		ignoreVideos.add(playlistVideo.videoId);
+		return true;
 	});
 
 	playlistVideos.push(...newVideos);
