@@ -16,10 +16,15 @@
 	import { resolveWatchPath } from '#lib/paths';
 	import { imageHandleCors, getBestLandscapeThumbnail } from '#lib/images';
 	import { videoLength } from '#lib/numbers';
+	import { relativeTimestamp } from '#lib/time';
 	import { getNextFocus } from '@bbc/tv-lrud-spatial';
 	import { keyCodeMap } from '#lib/utils';
 	import { pushBackHandler } from '#lib/backButton';
-	import { pickTranscriptCaption } from '#lib/player/captions';
+	import {
+		baseLanguage,
+		findCaptionInLanguage,
+		pickTranscriptCaption
+	} from '#lib/player/captions';
 	import { loadTranscript, type TranscriptSentence } from '#lib/player/transcript';
 	import TvTranscriptPanel from '#lib/components/tv/TvTranscriptPanel.svelte';
 	import TvUpNextPanel from '#lib/components/tv/TvUpNextPanel.svelte';
@@ -45,6 +50,20 @@
 	const recommendedList = $derived(data.video.recommendedVideos ?? []);
 	const hasRecommended = $derived(recommendedList.length > 0);
 	const speeds = [0.75, 1.0, 1.25, 1.5, 2.0];
+
+	// Publish date like the video thumbnails: relative/short date from `published` (seconds,
+	// or an ISO string in recommendations), else Invidious' `publishedText`.
+	function publishedLabel(video: object): string {
+		const { published, publishedText } = video as {
+			published?: number | string;
+			publishedText?: string;
+		};
+		if (published) {
+			const time = typeof published === 'string' ? Date.parse(published) : published * 1000;
+			if (Number.isFinite(time) && time > 0) return relativeTimestamp(time, false);
+		}
+		return publishedText ?? '';
+	}
 
 	// Offer a switch between the original audio and a Vietnamese dub, only when the video
 	// has a Vietnamese auto-dub (and is not originally Vietnamese).
@@ -73,6 +92,16 @@
 	let transcriptStatus: 'idle' | 'loading' | 'ready' | 'empty' | 'error' = $state('idle');
 	// Video and caption track the transcript was loaded for.
 	let transcriptKey: string | null = null;
+	// Base language code of the transcript shown ("en", "vi", ...).
+	let transcriptLanguage: string | null = $state(null);
+	// Language picked with OK in the transcript; null follows the audio (see pickTranscriptCaption).
+	let transcriptLanguageChoice: 'en' | 'vi' | null = $state(null);
+	let transcriptFocused = $state(false);
+	// OK in the transcript switches between English and Vietnamese when both exist.
+	const canSwitchTranscriptLanguage = $derived(
+		!!findCaptionInLanguage(data.video.captions ?? [], 'en') &&
+			!!findCaptionInLanguage(data.video.captions ?? [], 'vi')
+	);
 	// OK switches mode on keydown; its keyup must not reach the play/pause binding.
 	let swallowEnterKeyUp = false;
 
@@ -85,13 +114,18 @@
 	async function ensureTranscript(
 		video: typeof data.video,
 		audioLanguage: string | null,
-		originalLanguage: string | null
+		originalLanguage: string | null,
+		choice: 'en' | 'vi' | null
 	) {
-		const caption = pickTranscriptCaption(video.captions ?? [], audioLanguage, originalLanguage);
+		const captions = video.captions ?? [];
+		const caption =
+			(choice ? findCaptionInLanguage(captions, choice) : undefined) ??
+			pickTranscriptCaption(captions, audioLanguage, originalLanguage);
 		const key = `${video.videoId}:${caption?.label ?? ''}`;
 		if (transcriptKey === key) return;
 		transcriptKey = key;
 		transcriptSentences = [];
+		transcriptLanguage = caption ? baseLanguage(caption.language_code) : null;
 
 		if (!caption) {
 			transcriptStatus = 'empty';
@@ -104,6 +138,8 @@
 			if (transcriptKey !== key) return;
 			transcriptSentences = sentences;
 			transcriptStatus = sentences.length > 0 ? 'ready' : 'empty';
+			// Keep the focus in the transcript across a language switch.
+			if (transcriptFocused) tick().then(() => transcriptPanel?.focus());
 		} catch (error) {
 			console.error('Transcript failed to load', error);
 			if (transcriptKey !== key) return;
@@ -114,7 +150,12 @@
 	// Loaded on first use of the panels, and again if the audio language changes.
 	$effect(() => {
 		if (mode === 'panels') {
-			ensureTranscript(data.video, $playerAudioLanguage, originalAudio?.language ?? null);
+			ensureTranscript(
+				data.video,
+				$playerAudioLanguage,
+				originalAudio?.language ?? null,
+				transcriptLanguageChoice
+			);
 		}
 	});
 
@@ -144,8 +185,10 @@
 		return false;
 	}
 
-	function seekTo(time: number) {
-		if (playerElement) playerElement.currentTime = time;
+	function switchTranscriptLanguage() {
+		if (!canSwitchTranscriptLanguage) return;
+		transcriptPanel?.holdFocus();
+		transcriptLanguageChoice = transcriptLanguage === 'vi' ? 'en' : 'vi';
 	}
 
 	function playUpNext(videoId: string) {
@@ -180,10 +223,11 @@
 		return true;
 	}
 
-	// A new video (from up next or a playlist) starts full screen.
+	// A new video (from up next or a playlist) starts full screen, transcript following the audio.
 	$effect(() => {
 		void data.video.videoId;
 		mode = 'fullscreen';
+		transcriptLanguageChoice = null;
 	});
 
 	$effect(() => {
@@ -442,13 +486,28 @@
 			<div class="tv-now-playing">
 				<h5>{letterCase(data.video.title)}</h5>
 				<span>{data.video.author}</span>
+				{#if transcriptLanguage}
+					<div
+						class="tv-transcript-lang"
+						class:focused={transcriptFocused && canSwitchTranscriptLanguage}
+					>
+						{#if canSwitchTranscriptLanguage}
+							<b class:on={transcriptLanguage === 'en'}>EN</b>
+							<b class:on={transcriptLanguage === 'vi'}>VI</b>
+							{#if transcriptFocused}<small>OK: đổi</small>{/if}
+						{:else}
+							<b class="on">{transcriptLanguage.toUpperCase()}</b>
+						{/if}
+					</div>
+				{/if}
 			</div>
 			<TvTranscriptPanel
 				bind:this={transcriptPanel}
 				sentences={transcriptSentences}
 				status={transcriptStatus}
 				currentTime={playerCurrentTime}
-				onSeek={seekTo}
+				onActivate={switchTranscriptLanguage}
+				onFocusChange={(focused) => (transcriptFocused = focused)}
 				onExit={handleTranscriptExit}
 			/>
 		</section>
@@ -478,7 +537,10 @@
 		<div class="tv-drawer-header">
 			<div class="tv-header-info">
 				<h5 class="tv-video-title">{letterCase(data.video.title)}</h5>
-				<div class="tv-video-author">{data.video.author}</div>
+				<div class="tv-video-author">
+					{data.video.author}{#if publishedLabel(data.video)}
+						<span class="tv-dot">•</span>{publishedLabel(data.video)}{/if}
+				</div>
 			</div>
 
 			<div class="tv-actions-row">
@@ -550,6 +612,9 @@
 							</div>
 							<div class="rec-card-title">{rec.title}</div>
 							<div class="rec-card-meta">{rec.author}</div>
+							{#if publishedLabel(rec)}
+								<div class="rec-card-meta">{publishedLabel(rec)}</div>
+							{/if}
 						</button>
 					{/each}
 				</div>
@@ -680,6 +745,42 @@
 		text-overflow: ellipsis;
 	}
 
+	.tv-transcript-lang {
+		flex-shrink: 0;
+		margin-left: auto;
+		align-self: center;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.15rem;
+		padding: 0.1rem;
+		border: 2px solid transparent;
+		border-radius: 999px;
+		background: rgba(255, 255, 255, 0.08);
+		font-size: 0.65rem;
+	}
+
+	.tv-transcript-lang.focused {
+		border-color: var(--primary);
+	}
+
+	.tv-transcript-lang b {
+		padding: 0.05rem 0.45rem;
+		border-radius: 999px;
+		font-weight: 700;
+		color: rgba(255, 255, 255, 0.5);
+	}
+
+	.tv-transcript-lang b.on {
+		background: var(--primary);
+		color: var(--on-primary);
+	}
+
+	.tv-transcript-lang small {
+		padding: 0 0.35rem 0 0.2rem;
+		font-size: 0.62rem;
+		color: rgba(255, 255, 255, 0.75);
+	}
+
 	.tv-now-playing span {
 		flex-shrink: 0;
 		max-width: 35%;
@@ -750,6 +851,11 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+
+	.tv-dot {
+		margin: 0 0.35rem;
+		opacity: 0.6;
 	}
 
 	.tv-actions-row {

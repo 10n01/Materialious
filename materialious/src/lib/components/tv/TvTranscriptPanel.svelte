@@ -6,13 +6,16 @@
 		sentences,
 		status,
 		currentTime,
-		onSeek,
+		onActivate,
+		onFocusChange,
 		onExit
 	}: {
 		sentences: TranscriptSentence[];
 		status: 'idle' | 'loading' | 'ready' | 'empty' | 'error';
 		currentTime: number;
-		onSeek: (time: number) => void;
+		// OK pressed in the transcript (switches its language).
+		onActivate: () => void;
+		onFocusChange: (focused: boolean) => void;
 		onExit: (direction: 'up' | 'left' | 'right') => void;
 	} = $props();
 
@@ -88,15 +91,41 @@
 		reveal(selectedIndex, false);
 	}
 
-	/** Move focus into the transcript, on the sentence being spoken. Returns false when empty. */
+	/**
+	 * Move focus into the transcript, on the sentence being spoken; while it is loading, on
+	 * the panel itself. Returns false when there is no transcript.
+	 */
 	export function focus(): boolean {
-		if (sentences.length === 0) return false;
-		select(Math.max(activeIndex, 0));
+		if (sentences.length > 0) {
+			select(Math.max(activeIndex, 0));
+			return true;
+		}
+		if (status !== 'loading' || !scroller) return false;
+		scroller.focus({ preventScroll: true });
 		return true;
 	}
 
+	/** Keep focus on the panel itself while its sentences are replaced (language switch). */
+	export function holdFocus() {
+		selectedIndex = null;
+		scroller?.focus({ preventScroll: true });
+	}
+
 	function handleKeyDown(event: KeyboardEvent) {
-		if (selectedIndex === null) return;
+		if (event.key === 'Enter') {
+			event.preventDefault();
+			onActivate();
+			return;
+		}
+		if (selectedIndex === null) {
+			// Focus is on the panel itself while a transcript loads.
+			if (event.key.startsWith('Arrow')) {
+				event.preventDefault();
+				event.stopPropagation();
+				onExit(event.key === 'ArrowRight' ? 'right' : event.key === 'ArrowLeft' ? 'left' : 'up');
+			}
+			return;
+		}
 		switch (event.key) {
 			case 'ArrowDown':
 				event.preventDefault();
@@ -115,16 +144,15 @@
 				event.stopPropagation();
 				onExit(event.key === 'ArrowLeft' ? 'left' : 'right');
 				break;
-			case 'Enter':
-				event.preventDefault();
-				onSeek(sentences[selectedIndex].start);
-				break;
 		}
 	}
 
 	function handleFocusOut(event: FocusEvent) {
 		if (scroller?.contains(event.relatedTarget as Node | null)) return;
 		selectedIndex = null;
+		// A language switch removes the focused sentence (relatedTarget is null): the page
+		// puts focus back once the new transcript renders, so stay "focused" until then.
+		if (event.relatedTarget) onFocusChange(false);
 	}
 </script>
 
@@ -132,7 +160,9 @@
 	class="tv-transcript"
 	bind:this={scroller}
 	onkeydown={handleKeyDown}
+	onfocusin={() => onFocusChange(true)}
 	onfocusout={handleFocusOut}
+	tabindex="-1"
 	role="document"
 >
 	{#if status === 'loading' || status === 'idle'}
@@ -145,15 +175,12 @@
 		{#each paragraphs as paragraph (paragraph.id)}
 			<p class="tv-transcript-paragraph">
 				{#each paragraph.sentences as sentence (sentence.index)}
-					<!-- svelte-ignore a11y_click_events_have_key_events -->
 					<span
 						class="tv-transcript-sentence"
 						class:past={sentence.index < activeIndex}
 						class:active={sentence.index === activeIndex}
 						data-index={sentence.index}
-						tabindex="-1"
-						role="button"
-						onclick={() => onSeek(sentences[sentence.index].start)}>{sentence.text}</span
+						tabindex="-1">{sentence.text}</span
 					>{' '}
 				{/each}
 			</p>
@@ -185,12 +212,15 @@
 		color: rgba(255, 255, 255, 0.78);
 	}
 
+	.tv-transcript:focus {
+		outline: none;
+	}
+
 	.tv-transcript-sentence {
 		padding: 0.1rem 0.15rem;
 		border-radius: 0.3rem;
 		-webkit-box-decoration-break: clone;
 		box-decoration-break: clone;
-		cursor: pointer;
 		transition:
 			color 0.25s ease,
 			background-color 0.25s ease;
