@@ -120,3 +120,13 @@ export const subtitleSettings = persist(
 
 export type ActiveCaptionTrack = string | null;
 export const activeCaptionTrack = writable<ActiveCaptionTrack>(null);
+
+// Language code of the audio track being played (e.g. "en-US"), or null when unknown.
+export const playerAudioLanguage = writable<string | null>(null);
+
+// Audio languages of the current video; `original` marks the original (not dubbed) audio.
+export interface PlayerAudioOption {
+	language: string;
+	original: boolean;
+}
+export const playerAudioOptions = writable<PlayerAudioOption[]>([]);

@@ -26,9 +26,17 @@ export {
 	playlistSettingsStore,
 	subtitleSettings,
 	defaultSubtitleSettings,
-	activeCaptionTrack
+	activeCaptionTrack,
+	playerAudioLanguage,
+	playerAudioOptions
 } from './player';
-export type { PlayerState, SleepTimerState, SubtitleSettings, ActiveCaptionTrack } from './player';
+export type {
+	PlayerState,
+	SleepTimerState,
+	SubtitleSettings,
+	ActiveCaptionTrack,
+	PlayerAudioOption
+} from './player';
 export {
 	darkModeStore,
 	themeColorStore,

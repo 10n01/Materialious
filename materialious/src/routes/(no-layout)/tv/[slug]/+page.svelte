@@ -4,8 +4,13 @@
 	import Mousetrap from 'mousetrap';
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { _ } from '#lib/i18n/index';
-	import { playlistCacheStore, activeCaptionTrack } from '#lib/store';
-	import { toggleSubtitles } from '#lib/player/index';
+	import {
+		playlistCacheStore,
+		activeCaptionTrack,
+		playerAudioLanguage,
+		playerAudioOptions
+	} from '#lib/store';
+	import { selectAudio, toggleSubtitles } from '#lib/player/index';
 	import { fade } from 'svelte/transition';
 	import { goto } from '$app/navigation';
 	import { resolveWatchPath } from '#lib/paths';
@@ -14,7 +19,7 @@
 	import { getNextFocus } from '@bbc/tv-lrud-spatial';
 	import { keyCodeMap } from '#lib/utils';
 	import { pushBackHandler } from '#lib/backButton';
-	import { pickOriginalLanguageCaption } from '#lib/player/captions';
+	import { pickTranscriptCaption } from '#lib/player/captions';
 	import { loadTranscript, type TranscriptSentence } from '#lib/player/transcript';
 	import TvTranscriptPanel from '#lib/components/tv/TvTranscriptPanel.svelte';
 	import TvUpNextPanel from '#lib/components/tv/TvUpNextPanel.svelte';
@@ -42,6 +47,23 @@
 	const hasRecommended = $derived(recommendedList.length > 0);
 	const speeds = [0.75, 1.0, 1.25, 1.5, 2.0];
 
+	// Offer a switch between the original audio and a Vietnamese dub, only when the video
+	// has a Vietnamese auto-dub (and is not originally Vietnamese).
+	const baseLanguage = (code: string | null | undefined) =>
+		(code ?? '').toLowerCase().split('-')[0];
+	const originalAudio = $derived($playerAudioOptions.find((option) => option.original));
+	const hasVietnameseDub = $derived(
+		!!originalAudio &&
+			baseLanguage(originalAudio.language) !== 'vi' &&
+			$playerAudioOptions.some((option) => baseLanguage(option.language) === 'vi')
+	);
+	const listeningVietnamese = $derived(baseLanguage($playerAudioLanguage) === 'vi');
+
+	function handleToggleAudio() {
+		selectAudio(listeningVietnamese ? 'original' : 'vi');
+		resetAutoHideTimer();
+	}
+
 	// Back while watching full screen switches to the 3-panel browse layout (video,
 	// up next, transcript); Back again leaves the video. The video keeps playing.
 	let mode: 'fullscreen' | 'panels' = $state('fullscreen');
@@ -50,7 +72,8 @@
 	let upNextPanel: ReturnType<typeof TvUpNextPanel> | undefined = $state();
 	let transcriptSentences: TranscriptSentence[] = $state([]);
 	let transcriptStatus: 'idle' | 'loading' | 'ready' | 'empty' | 'error' = $state('idle');
-	let transcriptVideoId: string | null = null;
+	// Video and caption track the transcript was loaded for.
+	let transcriptKey: string | null = null;
 	// OK switches mode on keydown; its keyup must not reach the play/pause binding.
 	let swallowEnterKeyUp = false;
 
@@ -59,13 +82,14 @@
 	);
 	const upNextTitle = $derived(hasPlaylist ? $_('playlistVideos') : $_('recommendedVideos'));
 
-	async function ensureTranscript() {
-		const video = data.video;
-		if (transcriptVideoId === video.videoId) return;
-		transcriptVideoId = video.videoId;
+	// The transcript follows the language being heard (original or an auto-dub).
+	async function ensureTranscript(video: typeof data.video, audioLanguage: string | null) {
+		const caption = pickTranscriptCaption(video.captions ?? [], audioLanguage);
+		const key = `${video.videoId}:${caption?.label ?? ''}`;
+		if (transcriptKey === key) return;
+		transcriptKey = key;
 		transcriptSentences = [];
 
-		const caption = pickOriginalLanguageCaption(video.captions ?? []);
 		if (!caption) {
 			transcriptStatus = 'empty';
 			return;
@@ -74,22 +98,26 @@
 		transcriptStatus = 'loading';
 		try {
 			const sentences = await loadTranscript(video.videoId, caption, video.fallbackPatch);
-			if (transcriptVideoId !== video.videoId) return;
+			if (transcriptKey !== key) return;
 			transcriptSentences = sentences;
 			transcriptStatus = sentences.length > 0 ? 'ready' : 'empty';
 		} catch (error) {
 			console.error('Transcript failed to load', error);
-			if (transcriptVideoId !== video.videoId) return;
+			if (transcriptKey !== key) return;
 			transcriptStatus = 'error';
 		}
 	}
+
+	// Loaded on first use of the panels, and again if the audio language changes.
+	$effect(() => {
+		if (mode === 'panels') ensureTranscript(data.video, $playerAudioLanguage);
+	});
 
 	function enterPanels() {
 		if (showInfo) closeInfo();
 		if (isSeeking) stopSeeking();
 		showControls = false;
 		mode = 'panels';
-		ensureTranscript();
 		tick().then(() => videoFocusButton?.focus());
 	}
 
@@ -468,6 +496,19 @@
 					<i>{$activeCaptionTrack !== null ? 'closed_caption' : 'closed_caption_disabled'}</i>
 					<span>CC: {$activeCaptionTrack !== null ? 'Bật' : 'Tắt'}</span>
 				</button>
+
+				{#if hasVietnameseDub}
+					<button
+						type="button"
+						class="tv-action-chip"
+						class:active={listeningVietnamese}
+						onclick={handleToggleAudio}
+						aria-label="Chuyển giữa âm thanh gốc và lồng tiếng Việt"
+					>
+						<i>record_voice_over</i>
+						<span>Âm thanh: {listeningVietnamese ? 'Tiếng Việt' : 'Gốc'}</span>
+					</button>
+				{/if}
 
 				<!-- Playback Speed -->
 				<div class="tv-speed-group">

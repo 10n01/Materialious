@@ -41,6 +41,9 @@
 		goToNextVideo,
 		goToPreviousVideo,
 		restoreDefaultLanguage,
+		publishAudioState,
+		setCurrentPlayer,
+		clearCurrentPlayer,
 		restoreQualityPreference,
 		toggleSubtitles
 	} from '#lib/player/index';
@@ -266,7 +269,10 @@
 
 			setActiveAudioTrack(player);
 			setActiveVideoTrack(player);
+			publishAudioLanguage();
 		});
+		// Audio language changes when the user picks another (e.g. auto-dubbed) track.
+		player.addEventListener('variantchanged', publishAudioLanguage);
 
 		if (!data.video.liveNow) {
 			if (watchProgressInterval) {
@@ -449,6 +455,7 @@
 		}
 
 		player = new shaka.Player();
+		setCurrentPlayer(player);
 
 		player.configure({
 			preferredAudioCodecs: ['opus'],
@@ -812,7 +819,12 @@
 		console.error('[UNHANDLED PROMISE REJECTION]', e.reason);
 	}
 
+	function publishAudioLanguage() {
+		if (player) publishAudioState(player);
+	}
+
 	onDestroy(async () => {
+		clearCurrentPlayer(player);
 		window.removeEventListener('unhandledrejection', onUnhandledRejection);
 		await releaseKeepAwake();
 

@@ -3,6 +3,8 @@ import type { PlaylistPageVideo, VideoPlay } from '#lib/api/model';
 import {
 	playerAutoplayNextByDefaultStore,
 	activeCaptionTrack,
+	playerAudioLanguage,
+	playerAudioOptions,
 	playerDefaultLanguage,
 	playerDefaultQualityStore,
 	playerPlaylistHistory,
@@ -113,15 +115,62 @@ export function restoreQualityPreference(player: shaka.Player) {
 	}
 }
 
+type AudioTrack = ReturnType<shaka.Player['getAudioTracks']>[number];
+
+// Best quality first: Opus, then highest bandwidth.
+function sortTracks(tracks: AudioTrack[]): AudioTrack[] {
+	return [...tracks].sort((a, b) => {
+		const aOpus = a.codecs?.toLowerCase().includes('opus') ? 1 : 0;
+		const bOpus = b.codecs?.toLowerCase().includes('opus') ? 1 : 0;
+		if (aOpus !== bOpus) return bOpus - aOpus;
+		return (b.bandwidth || 0) - (a.bandwidth || 0);
+	});
+}
+
+// The Shaka player of the video being watched, for controls outside Player.svelte.
+let currentPlayer: shaka.Player | null = null;
+
+export function setCurrentPlayer(player: shaka.Player) {
+	currentPlayer = player;
+}
+
+export function clearCurrentPlayer(player: shaka.Player | undefined) {
+	if (currentPlayer !== player) return;
+	currentPlayer = null;
+	playerAudioLanguage.set(null);
+	playerAudioOptions.set([]);
+}
+
+/** Publish the audio language being played and the languages available. */
+export function publishAudioState(player: shaka.Player) {
+	const tracks = player.getAudioTracks();
+	playerAudioLanguage.set(tracks.find((track) => track.active)?.language || null);
+
+	const options = new Map<string, boolean>();
+	for (const track of tracks) {
+		if (!track.language) continue;
+		options.set(track.language, (options.get(track.language) ?? false) || track.roles.includes('main'));
+	}
+	playerAudioOptions.set([...options].map(([language, original]) => ({ language, original })));
+}
+
+/** Switch the current video's audio to the original track, or to a language (e.g. "vi"). */
+export function selectAudio(choice: 'original' | string): boolean {
+	if (!currentPlayer) return false;
+	const tracks = currentPlayer.getAudioTracks();
+	const matching =
+		choice === 'original'
+			? tracks.filter((track) => track.roles.includes('main'))
+			: tracks.filter((track) => track.language.toLowerCase().split('-')[0] === choice);
+	const track = sortTracks(matching)[0];
+	if (!track) return false;
+	currentPlayer.selectAudioTrack(track);
+	publishAudioState(currentPlayer);
+	return true;
+}
+
 export function restoreDefaultLanguage(player: shaka.Player) {
 	const allTracks = player.getAudioTracks();
-	const sortTracks = (tracks: typeof allTracks) =>
-		[...tracks].sort((a, b) => {
-			const aOpus = a.codecs?.toLowerCase().includes('opus') ? 1 : 0;
-			const bOpus = b.codecs?.toLowerCase().includes('opus') ? 1 : 0;
-			if (aOpus !== bOpus) return bOpus - aOpus;
-			return (b.bandwidth || 0) - (a.bandwidth || 0);
-		});
 
 	if (!get(playerDefaultLanguage) || get(playerDefaultLanguage) === 'original') {
 		const mainTracks = sortTracks(allTracks.filter(({ roles }) => roles.includes('main')));

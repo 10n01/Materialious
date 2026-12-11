@@ -28,6 +28,8 @@ export {
 	subtitleSettings,
 	defaultSubtitleSettings,
 	activeCaptionTrack,
+	playerAudioLanguage,
+	playerAudioOptions,
 	darkModeStore,
 	themeColorStore,
 	showWarningStore,
@@ -93,5 +95,6 @@ export type {
 	SleepTimerState,
 	Keybinds,
 	SubtitleSettings,
-	ActiveCaptionTrack
+	ActiveCaptionTrack,
+	PlayerAudioOption
 } from './stores/index';
