@@ -5,7 +5,6 @@ import {
 	activeCaptionTrack,
 	playerDefaultLanguage,
 	playerDefaultQualityStore,
-	playerDefaultSubtitleLanguage,
 	playerPlaylistHistory,
 	playerState,
 	playlistSettingsStore
@@ -151,9 +150,7 @@ export function toggleSubtitles() {
 		return;
 	}
 
-	// Subtitles hidden -> enable them using the default subtitle language.
-	const defaultLang = get(playerDefaultSubtitleLanguage);
-	const langCode =
-		defaultLang === 'original' || defaultLang === '' ? '' : ISO6391.getCode(defaultLang);
-	void selectTextTrack(langCode);
+	// Subtitles hidden -> enable the default track (preferred language, then a
+	// manual track, then English auto-generated).
+	void selectTextTrack('');
 }

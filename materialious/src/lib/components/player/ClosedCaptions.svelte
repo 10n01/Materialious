@@ -1,12 +1,17 @@
 <script lang="ts" module>
-	import { activeCaptionTrack } from '#lib/store';
+	import { activeCaptionTrack, playerDefaultSubtitleLanguage } from '#lib/store';
 	import { get } from 'svelte/store';
 	import { addToast } from '../Toast.svelte';
 	import { parseResponse, CaptionsRenderer } from 'media-captions';
+	import type { Captions } from '#lib/api/model';
+	import { pickDefaultCaption } from '#lib/player/captions';
 
 	let renderer: CaptionsRenderer | undefined;
 
+	// Keyed by caption label: several tracks can share a language_code
+	// (e.g. "English" and "English (auto-generated)" are both "en").
 	let captionTracks: Record<string, string> = {};
+	let availableCaptions: Captions[] = [];
 
 	export function setTextTrackVisibility(visible: boolean) {
 		if (!visible) {
@@ -21,15 +26,15 @@
 		}
 	}
 
-	// Fetch caption data for a selected language
-	export async function selectTextTrack(language: string) {
-		if (!language) {
-			// Default to the first available track when no language specified.
-			language = Object.keys(captionTracks)[0] ?? '';
+	// Fetch caption data for a track, identified by its label. An empty label picks
+	// the default track (preferred language, then manual, then English auto-generated).
+	export async function selectTextTrack(label: string) {
+		if (!label) {
+			label = pickDefaultCaption(availableCaptions, get(playerDefaultSubtitleLanguage))?.label ?? '';
 		}
-		if (!language || !captionTracks[language]) return;
+		if (!label || !captionTracks[label]) return;
 
-		const resp = await fetch(captionTracks[language], { method: 'GET' });
+		const resp = await fetch(captionTracks[label], { method: 'GET' });
 		if (!resp.ok) {
 			addToast({
 				data: {
@@ -41,7 +46,7 @@
 
 		try {
 			renderer?.changeTrack(await parseResponse(resp));
-			activeCaptionTrack.set(language);
+			activeCaptionTrack.set(label);
 		} catch {
 			addToast({
 				data: {
@@ -56,11 +61,7 @@
 	import type { VideoPlay } from '#lib/api/model';
 	import { onDestroy, onMount } from 'svelte';
 	import { getCaptionUrl } from '#lib/player/captions';
-	import {
-		subtitleSettings,
-		playerDefaultSubtitleLanguage,
-		playerCCByDefault
-	} from '#lib/store';
+	import { subtitleSettings, playerCCByDefault } from '#lib/store';
 	import 'media-captions/styles/captions.css';
 
 	let {
@@ -85,7 +86,8 @@
 
 				if (!captionUrl) continue;
 
-				captionTracks[caption.language_code] = captionUrl;
+				captionTracks[caption.label] = captionUrl;
+				availableCaptions.push(caption);
 			}
 			hasTracks = Object.keys(captionTracks).length > 0;
 		}
@@ -94,29 +96,18 @@
 			renderer = new CaptionsRenderer(captionElement);
 		}
 
-		// Apply default subtitle language on load when subtitles are enabled by default.
+		// Turn subtitles on at load when enabled by default. If the preferred language
+		// is missing, fall back to a manual track, then English (auto-generated).
 		if (hasTracks && get(playerCCByDefault)) {
-			const defaultLang = get(playerDefaultSubtitleLanguage);
-			const langCode = getLangCode(defaultLang, video);
-
-			if (langCode && captionTracks[langCode]) {
-				await selectTextTrack(langCode);
-			}
+			await selectTextTrack('');
 		}
 	});
 
 	onDestroy(() => {
 		captionTracks = {};
+		availableCaptions = [];
 		activeCaptionTrack.set(null);
 	});
-
-	function getLangCode(defaultLang: string, video: VideoPlay): string | undefined {
-		if (defaultLang === 'original') {
-			const auto = video.captions.find((c) => /auto/i.test(c.label));
-			return auto?.language_code ?? video.captions[0]?.language_code;
-		}
-		return video.captions.find((c) => c.language_code.startsWith(defaultLang))?.language_code;
-	}
 
 	let captionStyle = $derived({
 		'--cue-color': $subtitleSettings.color,
