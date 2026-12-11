@@ -13,6 +13,11 @@
 	import { videoLength } from '#lib/numbers';
 	import { getNextFocus } from '@bbc/tv-lrud-spatial';
 	import { keyCodeMap } from '#lib/utils';
+	import { pushBackHandler } from '#lib/backButton';
+	import { pickOriginalLanguageCaption } from '#lib/player/captions';
+	import { loadTranscript, type TranscriptLine } from '#lib/player/transcript';
+	import TvTranscriptPanel from '#lib/components/tv/TvTranscriptPanel.svelte';
+	import TvUpNextPanel from '#lib/components/tv/TvUpNextPanel.svelte';
 
 	let { data } = $props();
 
@@ -36,6 +41,127 @@
 	const recommendedList = $derived(data.video.recommendedVideos ?? []);
 	const hasRecommended = $derived(recommendedList.length > 0);
 	const speeds = [0.75, 1.0, 1.25, 1.5, 2.0];
+
+	// Back while watching full screen switches to the 3-panel browse layout (video,
+	// up next, transcript); Back again leaves the video. The video keeps playing.
+	let mode: 'fullscreen' | 'panels' = $state('fullscreen');
+	let videoFocusButton: HTMLButtonElement | undefined = $state();
+	let transcriptPanel: ReturnType<typeof TvTranscriptPanel> | undefined = $state();
+	let upNextPanel: ReturnType<typeof TvUpNextPanel> | undefined = $state();
+	let transcriptLines: TranscriptLine[] = $state([]);
+	let transcriptStatus: 'idle' | 'loading' | 'ready' | 'empty' | 'error' = $state('idle');
+	let transcriptVideoId: string | null = null;
+	// OK switches mode on keydown; its keyup must not reach the play/pause binding.
+	let swallowEnterKeyUp = false;
+
+	const upNextVideos = $derived(
+		hasPlaylist ? $playlistCacheStore[data.playlistId!].videos : recommendedList
+	);
+	const upNextTitle = $derived(hasPlaylist ? $_('playlistVideos') : $_('recommendedVideos'));
+
+	async function ensureTranscript() {
+		const video = data.video;
+		if (transcriptVideoId === video.videoId) return;
+		transcriptVideoId = video.videoId;
+		transcriptLines = [];
+
+		const caption = pickOriginalLanguageCaption(video.captions ?? []);
+		if (!caption) {
+			transcriptStatus = 'empty';
+			return;
+		}
+
+		transcriptStatus = 'loading';
+		try {
+			const lines = await loadTranscript(video.videoId, caption, video.fallbackPatch);
+			if (transcriptVideoId !== video.videoId) return;
+			transcriptLines = lines;
+			transcriptStatus = lines.length > 0 ? 'ready' : 'empty';
+		} catch (error) {
+			console.error('Transcript failed to load', error);
+			if (transcriptVideoId !== video.videoId) return;
+			transcriptStatus = 'error';
+		}
+	}
+
+	function enterPanels() {
+		if (showInfo) closeInfo();
+		if (isSeeking) stopSeeking();
+		showControls = false;
+		mode = 'panels';
+		ensureTranscript();
+		tick().then(() => videoFocusButton?.focus());
+	}
+
+	function enterFullscreen() {
+		swallowEnterKeyUp = true;
+		mode = 'fullscreen';
+		(document.activeElement as HTMLElement | null)?.blur();
+	}
+
+	function handleBack(): boolean {
+		if (showInfo) {
+			closeInfo();
+			return true;
+		}
+		if (mode === 'fullscreen') {
+			enterPanels();
+			return true;
+		}
+		return false;
+	}
+
+	function seekTo(time: number) {
+		if (playerElement) playerElement.currentTime = time;
+	}
+
+	function playUpNext(videoId: string) {
+		swallowEnterKeyUp = true;
+		if (videoId === data.video.videoId) {
+			mode = 'fullscreen';
+			(document.activeElement as HTMLElement | null)?.blur();
+			return;
+		}
+		goto(resolveWatchPath(videoId, hasPlaylist ? data.playlistId! : undefined), {
+			replace: true
+		});
+	}
+
+	function handleVideoFocusKeyDown(event: KeyboardEvent) {
+		if (!event.key.startsWith('Arrow')) return;
+		event.preventDefault();
+		if (event.key === 'ArrowDown') transcriptPanel?.focus();
+		else if (event.key === 'ArrowRight') upNextPanel?.focus();
+	}
+
+	function handleTranscriptExit(direction: 'up' | 'left' | 'right') {
+		if (direction === 'right' && upNextPanel?.focus()) return;
+		videoFocusButton?.focus();
+	}
+
+	// Keys handled by the panels must not drive the full-screen bindings; if focus was
+	// lost, put it back on the video.
+	function inPanels(): boolean {
+		if (mode !== 'panels') return false;
+		if (!document.activeElement?.closest('.tv-panels')) videoFocusButton?.focus();
+		return true;
+	}
+
+	// A new video (from up next or a playlist) starts full screen.
+	$effect(() => {
+		void data.video.videoId;
+		mode = 'fullscreen';
+	});
+
+	$effect(() => {
+		const element = playerElement;
+		if (!element) return;
+		const onTimeUpdate = () => {
+			playerCurrentTime = element.currentTime;
+		};
+		element.addEventListener('timeupdate', onTimeUpdate);
+		return () => element.removeEventListener('timeupdate', onTimeUpdate);
+	});
 
 	function resetAutoHideTimer() {
 		if (autoHideTimer) clearTimeout(autoHideTimer);
@@ -92,6 +218,7 @@
 	}
 
 	function startSeeking(direction: 'left' | 'right') {
+		if (inPanels()) return true;
 		showControls = true;
 
 		if (!playerElement || showInfo || isSeeking) return true;
@@ -132,6 +259,7 @@
 	}
 
 	function stopSeeking() {
+		if (mode === 'panels' && !isSeeking) return true;
 		isSeeking = false;
 		showControls = false;
 		userManualSeeking = false;
@@ -188,18 +316,14 @@
 	}
 
 	onMount(() => {
-		if (playerElement) {
-			playerElement.addEventListener('timeupdate', () => {
-				if (!playerElement) return;
-				playerCurrentTime = playerElement.currentTime;
-			});
-			currentSpeed = playerElement.playbackRate || 1.0;
-		}
+		if (playerElement) currentSpeed = playerElement.playbackRate || 1.0;
+
+		const removeBackHandler = pushBackHandler(handleBack);
 
 		Mousetrap.bind(
 			'down',
 			() => {
-				if (showInfo) return true;
+				if (inPanels() || showInfo) return true;
 				openInfo();
 				return false;
 			},
@@ -209,6 +333,7 @@
 		Mousetrap.bind(
 			'up',
 			() => {
+				if (inPanels()) return true;
 				if (!showInfo) {
 					openInfo();
 					return false;
@@ -225,19 +350,18 @@
 
 		Mousetrap.bind(
 			'esc',
-			() => {
-				if (showInfo) {
-					closeInfo();
-					return false;
-				}
-				return true;
-			},
+			() => (handleBack() ? false : true),
 			'keyup'
 		);
 
 		Mousetrap.bind(
 			'enter',
 			() => {
+				if (swallowEnterKeyUp) {
+					swallowEnterKeyUp = false;
+					return false;
+				}
+				if (inPanels()) return true;
 				if (!showInfo) {
 					if (playerElement?.paused) {
 						showControls = false;
@@ -252,6 +376,8 @@
 			},
 			'keyup'
 		);
+
+		return removeBackHandler;
 	});
 
 	onDestroy(() => {
@@ -260,16 +386,59 @@
 	});
 </script>
 
-{#key data.video.videoId}
-	<Player
-		bind:playerElement
-		bind:currentTime
-		bind:userManualSeeking
-		isEmbed={true}
-		{data}
-		{showControls}
-	/>
-{/key}
+<div class="tv-stage" class:panels={mode === 'panels'}>
+	{#key data.video.videoId}
+		<Player
+			bind:playerElement
+			bind:currentTime
+			bind:userManualSeeking
+			isEmbed={true}
+			{data}
+			showControls={mode === 'fullscreen' && showControls}
+		/>
+	{/key}
+</div>
+
+{#if mode === 'panels'}
+	<div class="tv-panels" transition:fade={{ duration: 150 }}>
+		<button
+			type="button"
+			class="tv-video-focus"
+			bind:this={videoFocusButton}
+			onclick={enterFullscreen}
+			onkeydown={handleVideoFocusKeyDown}
+			aria-label={$_('layout.binds.toggleFullscreen')}
+		>
+			<span class="tv-video-hint"><i>fullscreen</i> OK</span>
+		</button>
+
+		<section class="tv-bottom-panel">
+			<header class="tv-now-playing">
+				<h5>{letterCase(data.video.title)}</h5>
+				<span>{data.video.author}</span>
+			</header>
+			<TvTranscriptPanel
+				bind:this={transcriptPanel}
+				lines={transcriptLines}
+				status={transcriptStatus}
+				currentTime={playerCurrentTime}
+				onSeek={seekTo}
+				onExit={handleTranscriptExit}
+			/>
+		</section>
+
+		<aside class="tv-right-panel">
+			<TvUpNextPanel
+				bind:this={upNextPanel}
+				title={upNextTitle}
+				videos={upNextVideos}
+				currentVideoId={data.video.videoId}
+				onSelect={playUpNext}
+				onExit={() => videoFocusButton?.focus()}
+			/>
+		</aside>
+	</div>
+{/if}
 
 {#if showInfo}
 	<article
@@ -425,6 +594,132 @@
 {/if}
 
 <style>
+	.tv-stage {
+		display: contents;
+	}
+
+	/* 3-panel layout: video top-left (2/3 width, 16:9), transcript below, up next on the right. */
+	.tv-stage.panels :global(#player-container) {
+		position: fixed;
+		top: 0;
+		left: 0;
+		width: 66.6667vw;
+		height: 37.5vw;
+		max-width: none;
+		max-height: none;
+		flex: none;
+		z-index: 1;
+	}
+
+	.tv-stage.panels :global(#captions) {
+		display: none;
+	}
+
+	.tv-panels {
+		position: fixed;
+		inset: 0;
+		z-index: 100;
+		pointer-events: none;
+		color: #fff;
+	}
+
+	.tv-panels > * {
+		pointer-events: auto;
+	}
+
+	.tv-video-focus {
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: 66.6667vw;
+		height: 37.5vw;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+		outline: none;
+		box-shadow: none;
+	}
+
+	.tv-video-focus:focus {
+		outline: none;
+		box-shadow: inset 0 0 0 3px var(--primary);
+	}
+
+	.tv-video-hint {
+		position: absolute;
+		right: 0.75rem;
+		bottom: 0.75rem;
+		display: none;
+		align-items: center;
+		gap: 0.3rem;
+		padding: 0.2rem 0.6rem;
+		border-radius: 999px;
+		background: rgba(0, 0, 0, 0.7);
+		color: #fff;
+		font-size: 0.75rem;
+		font-weight: 600;
+	}
+
+	.tv-video-focus:focus .tv-video-hint {
+		display: inline-flex;
+	}
+
+	.tv-bottom-panel {
+		position: absolute;
+		left: 0;
+		top: 37.5vw;
+		bottom: 0;
+		width: 66.6667vw;
+		display: flex;
+		flex-direction: column;
+		padding: 0.5rem 1rem 0.25rem;
+		box-sizing: border-box;
+		background: #0e0e12;
+		border-top: 1px solid rgba(255, 255, 255, 0.08);
+	}
+
+	.tv-now-playing {
+		display: flex;
+		align-items: baseline;
+		gap: 0.6rem;
+		min-width: 0;
+		padding: 0 0.6rem 0.25rem;
+		border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+	}
+
+	.tv-now-playing h5 {
+		margin: 0;
+		min-width: 0;
+		font-size: 0.9rem;
+		font-weight: 700;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.tv-now-playing span {
+		flex-shrink: 0;
+		max-width: 35%;
+		font-size: 0.75rem;
+		color: rgba(255, 255, 255, 0.6);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.tv-right-panel {
+		position: absolute;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		width: 33.3333vw;
+		box-sizing: border-box;
+		background: #16161b;
+		border-left: 1px solid rgba(255, 255, 255, 0.08);
+	}
+
 	#shown-info {
 		position: fixed;
 		bottom: 0;

@@ -37,6 +37,7 @@
 		syncSettingsToBackend
 	} from '#lib/externalSettings/index';
 	import { configBackend } from '#lib/api/backend/index';
+	import { runBackHandlers } from '#lib/backButton';
 	import { configBackendCache } from '#lib/stores/backend';
 
 	let { children } = $props();
@@ -88,6 +89,7 @@
 	});
 
 	App.addListener('backButton', async (data) => {
+		if (runBackHandlers()) return;
 		if (data.canGoBack) {
 			window.history.back();
 		} else {
