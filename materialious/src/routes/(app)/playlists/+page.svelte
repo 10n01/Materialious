@@ -254,30 +254,33 @@
 
 	.tv-count {
 		position: absolute;
-		right: 0.5rem;
-		bottom: 0.5rem;
+		right: 0.35rem;
+		bottom: 0.35rem;
 		display: inline-flex;
 		align-items: center;
-		gap: 0.3rem;
-		padding: 0.2rem 0.6rem;
-		border-radius: 0.5rem;
+		gap: 0.2rem;
+		padding: 0.05rem 0.4rem;
+		border-radius: 0.35rem;
 		background: rgba(0, 0, 0, 0.75);
 		color: #fff;
-		font-size: 0.9rem;
+		font-size: 0.7rem;
+		line-height: 1.5;
 	}
 
 	.tv-count i {
-		font-size: 1.1rem;
+		font-size: 0.85rem;
 	}
 
 	.tv-title {
-		font-size: 1.15rem;
+		font-size: 0.95rem;
 		font-weight: 600;
-		line-height: 1.3;
+		line-height: 1.35;
 		display: -webkit-box;
 		-webkit-line-clamp: 2;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
-		min-height: 2.6em;
+		min-height: 2.7em;
+		/* Room for glyph overhang: overflow: hidden clipped the first letter. */
+		padding: 0 0.2rem;
 	}
 </style>

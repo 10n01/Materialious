@@ -52,6 +52,27 @@
 		}
 	}
 
+	// The first-row video whose horizontal centre is closest to the focused button,
+	// so Down lands on the video under it instead of always the first one.
+	function videoBelow(from: HTMLElement): HTMLElement | undefined {
+		const items = [...document.querySelectorAll<HTMLElement>('.grid article[tabindex="0"]')];
+		if (items.length === 0) return undefined;
+
+		const firstRowTop = items[0].getBoundingClientRect().top;
+		const firstRow = items.filter(
+			(item) => Math.abs(item.getBoundingClientRect().top - firstRowTop) < 4
+		);
+
+		const fromRect = from.getBoundingClientRect();
+		const fromCentre = fromRect.left + fromRect.width / 2;
+		const distance = (item: HTMLElement) => {
+			const rect = item.getBoundingClientRect();
+			return Math.abs(rect.left + rect.width / 2 - fromCentre);
+		};
+
+		return firstRow.reduce((best, item) => (distance(item) < distance(best) ? item : best));
+	}
+
 	// D-Pad inside the TV header: Left/Right between Play and Shuffle,
 	// Down into the video grid, Left past the first button to the side navigation.
 	function handleTvHeaderKeyDown(event: KeyboardEvent) {
@@ -59,10 +80,10 @@
 		if (!keyCode || keyCode === 13 || !tvHeader) return;
 
 		if (keyCode === 40) {
-			const firstItem = document.querySelector<HTMLElement>('.grid article[tabindex="0"]');
-			if (firstItem) {
+			const below = videoBelow(event.target as HTMLElement);
+			if (below) {
 				event.preventDefault();
-				firstItem.focus();
+				below.focus();
 			}
 			return;
 		}
