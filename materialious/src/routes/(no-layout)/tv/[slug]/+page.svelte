@@ -599,16 +599,19 @@
 	}
 
 	/* 3-panel layout: video top-left (16:9), transcript below it, up next on the right. */
+	/* Left column (video over transcript) is 70% wide; the video is centred in it. */
 	.tv-stage,
 	.tv-panels {
-		--tv-video-width: 58vw;
+		--tv-column-width: 70vw;
+		--tv-video-width: 61vw;
 		--tv-video-height: calc(var(--tv-video-width) * 9 / 16);
+		--tv-video-left: calc((var(--tv-column-width) - var(--tv-video-width)) / 2);
 	}
 
 	.tv-stage.panels :global(#player-container) {
 		position: fixed;
 		top: 0;
-		left: 0;
+		left: var(--tv-video-left);
 		width: var(--tv-video-width);
 		height: var(--tv-video-height);
 		max-width: none;
@@ -620,6 +623,12 @@
 	/* ClosedCaptions forces display: block !important below 1000px wide (the TV is 960). */
 	.tv-stage.panels :global(#captions) {
 		visibility: hidden;
+	}
+
+	/* Player shows its own timeline and clock after a seek; the panels have their own UI. */
+	.tv-stage.panels :global(#player-controls),
+	.tv-stage.panels :global(#mobile-time) {
+		display: none !important;
 	}
 
 	.tv-panels {
@@ -637,7 +646,7 @@
 	.tv-video-focus {
 		position: absolute;
 		top: 0;
-		left: 0;
+		left: var(--tv-video-left);
 		width: var(--tv-video-width);
 		height: var(--tv-video-height);
 		margin: 0;
@@ -678,7 +687,7 @@
 		left: 0;
 		top: var(--tv-video-height);
 		bottom: 0;
-		width: var(--tv-video-width);
+		width: var(--tv-column-width);
 		display: flex;
 		flex-direction: column;
 		padding: 0.5rem 1rem 0.25rem;
@@ -721,7 +730,7 @@
 		top: 0;
 		right: 0;
 		bottom: 0;
-		left: var(--tv-video-width);
+		left: var(--tv-column-width);
 		box-sizing: border-box;
 		background: #16161b;
 		border-left: 1px solid rgba(255, 255, 255, 0.08);

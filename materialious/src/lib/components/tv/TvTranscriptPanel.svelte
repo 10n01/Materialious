@@ -68,7 +68,9 @@
 	function reveal(index: number, smooth: boolean) {
 		const element = sentenceElement(index);
 		if (!scroller || !element) return;
-		const top = element.offsetTop - scroller.clientHeight / 3;
+		// Measured from the rects: BeerCSS makes <p> positioned, so offsetTop is per paragraph.
+		const offset = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+		const top = scroller.scrollTop + offset - scroller.clientHeight / 3;
 		scroller.scrollTo({ top: Math.max(top, 0), behavior: smooth ? 'smooth' : 'auto' });
 	}
 

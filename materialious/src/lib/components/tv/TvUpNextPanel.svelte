@@ -149,7 +149,7 @@
 		flex-shrink: 0;
 		display: flex;
 		align-items: flex-start;
-		gap: 0.6rem;
+		gap: 0.5rem;
 		width: 100%;
 		height: auto;
 		margin: 0;
@@ -176,7 +176,7 @@
 	.tv-upnext-thumb {
 		position: relative;
 		flex-shrink: 0;
-		width: 9rem;
+		width: 6.5rem;
 		aspect-ratio: 16 / 9;
 		border-radius: 0.4rem;
 		overflow: hidden;
@@ -220,7 +220,7 @@
 
 	.tv-upnext-name {
 		margin: 0;
-		font-size: 0.82rem;
+		font-size: 0.74rem;
 		font-weight: 600;
 		line-height: 1.3;
 		display: -webkit-box;
@@ -232,7 +232,7 @@
 
 	.tv-upnext-author {
 		margin: 0.15rem 0 0;
-		font-size: 0.68rem;
+		font-size: 0.64rem;
 		color: rgba(255, 255, 255, 0.6);
 		white-space: nowrap;
 		overflow: hidden;
