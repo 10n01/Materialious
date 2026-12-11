@@ -1,16 +1,31 @@
 import type { Captions, FallbackPatches } from '#lib/api/model';
 import { getCaptionUrl } from '#lib/player/captions';
 
-export interface TranscriptLine {
+export interface TranscriptSentence {
 	start: number;
+	text: string;
+	paragraph: number;
+}
+
+interface Word {
+	time: number;
+	// When the word was last heard: its own time with per-word timing, else the cue end.
 	end: number;
 	text: string;
+	// True for the first word of a caption cue.
+	cueStart: boolean;
 }
 
 // Cues this short only repeat the previous line in YouTube's "rolling" auto-generated captions.
 const MIN_CUE_SECONDS = 0.05;
+const SENTENCE_END = /[.?!…。？！]["'”’)\]]*$/;
+// A sentence is cut at the next cue boundary once it gets this long (unpunctuated speech).
+const MAX_SENTENCE_WORDS = 30;
+const PARAGRAPH_PAUSE_SECONDS = 2;
+const PARAGRAPH_MAX_SENTENCES = 5;
+const PARAGRAPH_MAX_CHARS = 450;
 
-const cache = new Map<string, TranscriptLine[]>();
+const cache = new Map<string, TranscriptSentence[]>();
 
 function parseTimestamp(value: string): number {
 	const parts = value.trim().split(':');
@@ -29,8 +44,8 @@ const entities: Record<string, string> = {
 	'&nbsp;': ' '
 };
 
-function cleanText(line: string): string {
-	return line
+function cleanText(text: string): string {
+	return text
 		.replace(/<[^>]*>/g, '')
 		.replace(/&(amp|lt|gt|quot|#39|apos|nbsp);/g, (match) => entities[match] ?? match)
 		.replace(/\s+/g, ' ')
@@ -38,14 +53,15 @@ function cleanText(line: string): string {
 }
 
 /**
- * Parse WebVTT into transcript lines. Handles YouTube's rolling auto-generated captions,
- * where every cue repeats the previous line followed by the new one with per-word timing
- * tags: only rows not already emitted are kept, each cue starting a new line.
+ * Turn WebVTT into a stream of timed words. YouTube's rolling auto-generated captions
+ * repeat the previous row in every cue and carry per-word timing tags
+ * (`word<00:00:01.240><c> next</c>`); repeated rows are skipped and the tags give each
+ * word its own time. Rows without tags take the cue's start time.
  */
-export function parseTranscript(vtt: string): TranscriptLine[] {
-	const lines: TranscriptLine[] = [];
+function parseWords(vtt: string): Word[] {
+	const words: Word[] = [];
 	const blocks = vtt.replace(/\r/g, '').split(/\n{2,}/);
-	let lastText = '';
+	let lastRow = '';
 
 	for (const block of blocks) {
 		const rows = block.split('\n');
@@ -59,31 +75,90 @@ export function parseTranscript(vtt: string): TranscriptLine[] {
 			continue;
 		}
 
-		// Rows already emitted (the first row of a rolling cue) are skipped; the rest of the
-		// cue, such as a manual caption split over two rows, becomes one line.
-		const newRows: string[] = [];
+		let cueStart = true;
 		for (const row of rows.slice(timingIndex + 1)) {
-			const text = cleanText(row);
-			if (!text || text === lastText) continue;
-			newRows.push(text);
-			lastText = text;
-		}
-		if (newRows.length === 0) continue;
+			const plain = cleanText(row);
+			if (!plain || plain === lastRow) continue;
+			lastRow = plain;
 
-		const previous = lines[lines.length - 1];
-		// A rolling cue's text is still being spoken until the next line starts.
-		if (previous && previous.end > start) previous.end = start;
-		lines.push({ start, end, text: newRows.join(' ') });
+			let time = start;
+			const timed = /<(?:\d{1,2}:)?\d{2}:\d{2}\.\d{3}>/.test(row);
+			// Splitting on a capture group alternates text (even) and timestamps (odd).
+			const parts = row.split(/<((?:\d{1,2}:)?\d{2}:\d{2}\.\d{3})>/);
+			for (let i = 0; i < parts.length; i++) {
+				if (i % 2 === 1) {
+					time = parseTimestamp(parts[i]);
+					continue;
+				}
+				for (const text of cleanText(parts[i]).split(' ')) {
+					if (!text) continue;
+					words.push({ time, end: timed ? time : end, text, cueStart });
+					cueStart = false;
+				}
+			}
+		}
 	}
 
-	return lines;
+	return words;
+}
+
+/**
+ * Group timed words into sentences (by punctuation, or by caption cue when the captions
+ * have none) and sentences into paragraphs (by pauses and length), for a lecture-style
+ * transcript.
+ */
+export function parseTranscript(vtt: string): TranscriptSentence[] {
+	const words = parseWords(vtt);
+	if (words.length === 0) return [];
+
+	const punctuated = words.filter((word) => SENTENCE_END.test(word.text)).length;
+	// Unpunctuated auto-generated captions (common outside English): one cue per sentence.
+	const usePunctuation = punctuated * 40 >= words.length;
+
+	const sentences: TranscriptSentence[] = [];
+	let current: Word[] = [];
+	let paragraph = 0;
+	let paragraphSentences = 0;
+	let paragraphChars = 0;
+	let lastWordTime = -Infinity;
+
+	const flush = () => {
+		if (current.length === 0) return;
+		const start = current[0].time;
+		const text = current.map((word) => word.text).join(' ');
+		if (
+			sentences.length > 0 &&
+			(start - lastWordTime >= PARAGRAPH_PAUSE_SECONDS ||
+				paragraphSentences >= PARAGRAPH_MAX_SENTENCES ||
+				paragraphChars + text.length > PARAGRAPH_MAX_CHARS)
+		) {
+			paragraph++;
+			paragraphSentences = 0;
+			paragraphChars = 0;
+		}
+		sentences.push({ start, text, paragraph });
+		paragraphSentences++;
+		paragraphChars += text.length;
+		lastWordTime = current[current.length - 1].end;
+		current = [];
+	};
+
+	for (const word of words) {
+		const cutAtCue = usePunctuation ? current.length >= MAX_SENTENCE_WORDS : true;
+		if (word.cueStart && cutAtCue) flush();
+		current.push(word);
+		if (usePunctuation && SENTENCE_END.test(word.text)) flush();
+	}
+	flush();
+
+	return sentences;
 }
 
 export async function loadTranscript(
 	videoId: string,
 	caption: Captions,
 	fallbackPatch?: FallbackPatches
-): Promise<TranscriptLine[]> {
+): Promise<TranscriptSentence[]> {
 	const key = `${videoId}:${caption.label}`;
 	const cached = cache.get(key);
 	if (cached) return cached;
@@ -97,19 +172,19 @@ export async function loadTranscript(
 	// Invidious returns 200 with an HTML "Sorry" page when YouTube blocks it.
 	if (!body.trimStart().startsWith('WEBVTT')) throw new Error('Caption response is not WebVTT');
 
-	const lines = parseTranscript(body);
-	cache.set(key, lines);
-	return lines;
+	const sentences = parseTranscript(body);
+	cache.set(key, sentences);
+	return sentences;
 }
 
-/** Index of the line being spoken at `time`, or of the last line before it; -1 before the first. */
-export function findActiveIndex(lines: TranscriptLine[], time: number): number {
+/** Index of the sentence being spoken at `time`, or of the last one before it; -1 before the first. */
+export function findActiveIndex(sentences: TranscriptSentence[], time: number): number {
 	let low = 0;
-	let high = lines.length - 1;
+	let high = sentences.length - 1;
 	let result = -1;
 	while (low <= high) {
 		const mid = (low + high) >> 1;
-		if (lines[mid].start <= time) {
+		if (sentences[mid].start <= time) {
 			result = mid;
 			low = mid + 1;
 		} else {

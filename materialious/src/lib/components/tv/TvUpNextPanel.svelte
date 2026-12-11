@@ -176,7 +176,7 @@
 	.tv-upnext-thumb {
 		position: relative;
 		flex-shrink: 0;
-		width: 7.5rem;
+		width: 9rem;
 		aspect-ratio: 16 / 9;
 		border-radius: 0.4rem;
 		overflow: hidden;
@@ -220,7 +220,7 @@
 
 	.tv-upnext-name {
 		margin: 0;
-		font-size: 0.78rem;
+		font-size: 0.82rem;
 		font-weight: 600;
 		line-height: 1.3;
 		display: -webkit-box;

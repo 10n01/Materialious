@@ -1,62 +1,94 @@
 <script lang="ts">
-	import { findActiveIndex, type TranscriptLine } from '#lib/player/transcript';
+	import { findActiveIndex, type TranscriptSentence } from '#lib/player/transcript';
 	import { tick } from 'svelte';
 
 	let {
-		lines,
+		sentences,
 		status,
 		currentTime,
 		onSeek,
 		onExit
 	}: {
-		lines: TranscriptLine[];
+		sentences: TranscriptSentence[];
 		status: 'idle' | 'loading' | 'ready' | 'empty' | 'error';
 		currentTime: number;
 		onSeek: (time: number) => void;
 		onExit: (direction: 'up' | 'left' | 'right') => void;
 	} = $props();
 
-	// Only lines near the centre are rendered: auto-generated transcripts have thousands.
-	// The window moves in chunks so it is not rebuilt (and the scroll does not jump) on every line.
-	const CHUNK = 20;
+	// Only paragraphs near the centre are rendered: long videos have thousands of sentences.
+	// The window moves in chunks so it is not rebuilt (and the scroll does not jump) often.
+	const CHUNK = 10;
 
-	let listElement: HTMLElement | undefined = $state();
+	let scroller: HTMLElement | undefined = $state();
 	let selectedIndex: number | null = $state(null);
 
-	const activeIndex = $derived(findActiveIndex(lines, currentTime));
+	const activeIndex = $derived(findActiveIndex(sentences, currentTime));
 	const centerIndex = $derived(selectedIndex ?? Math.max(activeIndex, 0));
-	const windowStart = $derived(Math.max(0, (Math.floor(centerIndex / CHUNK) - 2) * CHUNK));
-	const visibleLines = $derived(lines.slice(windowStart, windowStart + CHUNK * 5));
+	const paragraphCount = $derived(
+		sentences.length > 0 ? sentences[sentences.length - 1].paragraph + 1 : 0
+	);
+	const firstParagraph = $derived(
+		Math.max(0, (Math.floor((sentences[centerIndex]?.paragraph ?? 0) / CHUNK) - 1) * CHUNK)
+	);
+	const lastParagraph = $derived(Math.min(paragraphCount, firstParagraph + CHUNK * 3));
 
-	function rowElement(index: number): HTMLElement | null {
-		return listElement?.querySelector<HTMLElement>(`[data-index="${index}"]`) ?? null;
+	// Paragraphs in the window, each with its sentences and their global indices.
+	const paragraphs = $derived.by(() => {
+		const result: { id: number; sentences: { index: number; text: string }[] }[] = [];
+		for (let index = firstSentenceOf(firstParagraph); index < sentences.length; index++) {
+			const sentence = sentences[index];
+			if (sentence.paragraph >= lastParagraph) break;
+			let paragraph = result[result.length - 1];
+			if (!paragraph || paragraph.id !== sentence.paragraph) {
+				paragraph = { id: sentence.paragraph, sentences: [] };
+				result.push(paragraph);
+			}
+			paragraph.sentences.push({ index, text: sentence.text });
+		}
+		return result;
+	});
+
+	function firstSentenceOf(paragraph: number): number {
+		let low = 0;
+		let high = sentences.length;
+		while (low < high) {
+			const mid = (low + high) >> 1;
+			if (sentences[mid].paragraph < paragraph) low = mid + 1;
+			else high = mid;
+		}
+		return low;
 	}
 
-	function centerRow(index: number, smooth: boolean) {
-		const row = rowElement(index);
-		if (!listElement || !row) return;
-		const top = row.offsetTop - (listElement.clientHeight - row.offsetHeight) / 2;
-		listElement.scrollTo({ top: Math.max(top, 0), behavior: smooth ? 'smooth' : 'auto' });
+	function sentenceElement(index: number): HTMLElement | null {
+		return scroller?.querySelector<HTMLElement>(`[data-index="${index}"]`) ?? null;
 	}
 
-	// Follow the spoken line while the user is not browsing the transcript.
+	// Keep the sentence about a third of the way down, so what comes next is visible.
+	function reveal(index: number, smooth: boolean) {
+		const element = sentenceElement(index);
+		if (!scroller || !element) return;
+		const top = element.offsetTop - scroller.clientHeight / 3;
+		scroller.scrollTo({ top: Math.max(top, 0), behavior: smooth ? 'smooth' : 'auto' });
+	}
+
+	// Follow the spoken sentence while the user is not browsing the transcript.
 	$effect(() => {
 		const index = activeIndex;
 		if (selectedIndex !== null || index < 0) return;
-		tick().then(() => centerRow(index, true));
+		tick().then(() => reveal(index, true));
 	});
 
 	async function select(index: number) {
-		selectedIndex = Math.min(Math.max(index, 0), lines.length - 1);
+		selectedIndex = Math.min(Math.max(index, 0), sentences.length - 1);
 		await tick();
-		const row = rowElement(selectedIndex);
-		row?.focus({ preventScroll: true });
-		centerRow(selectedIndex, false);
+		sentenceElement(selectedIndex)?.focus({ preventScroll: true });
+		reveal(selectedIndex, false);
 	}
 
-	/** Move focus into the transcript, on the line being spoken. Returns false when empty. */
+	/** Move focus into the transcript, on the sentence being spoken. Returns false when empty. */
 	export function focus(): boolean {
-		if (lines.length === 0) return false;
+		if (sentences.length === 0) return false;
 		select(Math.max(activeIndex, 0));
 		return true;
 	}
@@ -67,7 +99,7 @@
 			case 'ArrowDown':
 				event.preventDefault();
 				event.stopPropagation();
-				if (selectedIndex < lines.length - 1) select(selectedIndex + 1);
+				if (selectedIndex < sentences.length - 1) select(selectedIndex + 1);
 				break;
 			case 'ArrowUp':
 				event.preventDefault();
@@ -81,21 +113,25 @@
 				event.stopPropagation();
 				onExit(event.key === 'ArrowLeft' ? 'left' : 'right');
 				break;
+			case 'Enter':
+				event.preventDefault();
+				onSeek(sentences[selectedIndex].start);
+				break;
 		}
 	}
 
 	function handleFocusOut(event: FocusEvent) {
-		if (listElement?.contains(event.relatedTarget as Node | null)) return;
+		if (scroller?.contains(event.relatedTarget as Node | null)) return;
 		selectedIndex = null;
 	}
 </script>
 
 <div
 	class="tv-transcript"
-	bind:this={listElement}
+	bind:this={scroller}
 	onkeydown={handleKeyDown}
 	onfocusout={handleFocusOut}
-	role="list"
+	role="document"
 >
 	{#if status === 'loading' || status === 'idle'}
 		<p class="tv-transcript-status"><i>hourglass_empty</i> Đang tải transcript…</p>
@@ -104,20 +140,21 @@
 	{:else if status === 'error'}
 		<p class="tv-transcript-status"><i>error</i> Không tải được transcript</p>
 	{:else}
-		{#each visibleLines as line, offset (windowStart + offset)}
-			{@const index = windowStart + offset}
-			<button
-				type="button"
-				class="tv-transcript-line"
-				class:active={index === activeIndex}
-				class:past={index < activeIndex}
-				data-index={index}
-				tabindex="-1"
-				role="listitem"
-				onclick={() => onSeek(line.start)}
-			>
-				{line.text}
-			</button>
+		{#each paragraphs as paragraph (paragraph.id)}
+			<p class="tv-transcript-paragraph">
+				{#each paragraph.sentences as sentence (sentence.index)}
+					<!-- svelte-ignore a11y_click_events_have_key_events -->
+					<span
+						class="tv-transcript-sentence"
+						class:past={sentence.index < activeIndex}
+						class:active={sentence.index === activeIndex}
+						data-index={sentence.index}
+						tabindex="-1"
+						role="button"
+						onclick={() => onSeek(sentences[sentence.index].start)}>{sentence.text}</span
+					>{' '}
+				{/each}
+			</p>
 		{/each}
 	{/if}
 </div>
@@ -128,69 +165,57 @@
 		flex: 1;
 		min-height: 0;
 		overflow: hidden;
-		display: flex;
-		flex-direction: column;
-		gap: 0.1rem;
-		padding: 0.25rem 0;
+		padding: 0.25rem 0.6rem;
 		-webkit-mask-image: linear-gradient(
 			to bottom,
 			transparent 0,
-			#000 22%,
-			#000 78%,
+			#000 12%,
+			#000 85%,
 			transparent 100%
 		);
-		mask-image: linear-gradient(
-			to bottom,
-			transparent 0,
-			#000 22%,
-			#000 78%,
-			transparent 100%
-		);
+		mask-image: linear-gradient(to bottom, transparent 0, #000 12%, #000 85%, transparent 100%);
 	}
 
-	.tv-transcript-line {
-		flex-shrink: 0;
-		display: block;
-		width: 100%;
-		margin: 0;
-		padding: 0.2rem 0.6rem;
-		border: 2px solid transparent;
-		border-radius: 0.5rem;
-		background: transparent;
-		color: rgba(255, 255, 255, 0.55);
+	.tv-transcript-paragraph {
+		margin: 0 0 0.7rem;
 		font-size: 0.95rem;
-		font-weight: 500;
-		line-height: 1.35;
-		text-align: left;
-		white-space: normal;
-		height: auto;
+		line-height: 1.6;
+		color: rgba(255, 255, 255, 0.78);
+	}
+
+	.tv-transcript-sentence {
+		padding: 0.1rem 0.15rem;
+		border-radius: 0.3rem;
+		-webkit-box-decoration-break: clone;
+		box-decoration-break: clone;
 		cursor: pointer;
 		transition:
-			color 0.2s ease,
-			background-color 0.2s ease;
+			color 0.25s ease,
+			background-color 0.25s ease;
 	}
 
-	.tv-transcript-line.past {
-		color: rgba(255, 255, 255, 0.4);
+	.tv-transcript-sentence.past {
+		color: rgba(255, 255, 255, 0.42);
 	}
 
-	.tv-transcript-line.active {
+	.tv-transcript-sentence.active {
 		color: #fff;
-		font-weight: 700;
-		background: rgba(255, 255, 255, 0.08);
+		background: color-mix(in srgb, var(--primary) 32%, transparent);
 	}
 
-	.tv-transcript-line:focus {
-		outline: none;
-		border-color: var(--primary);
-		background: rgba(255, 255, 255, 0.14);
+	.tv-transcript-sentence:focus {
+		outline: 2px solid var(--primary);
+		outline-offset: 0;
 		color: #fff;
+		background: rgba(255, 255, 255, 0.16);
 	}
 
 	.tv-transcript-status {
-		margin: auto;
+		margin: 0;
+		height: 100%;
 		display: flex;
 		align-items: center;
+		justify-content: center;
 		gap: 0.5rem;
 		color: rgba(255, 255, 255, 0.6);
 		font-size: 0.9rem;

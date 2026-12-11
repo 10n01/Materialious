@@ -15,7 +15,7 @@
 	import { keyCodeMap } from '#lib/utils';
 	import { pushBackHandler } from '#lib/backButton';
 	import { pickOriginalLanguageCaption } from '#lib/player/captions';
-	import { loadTranscript, type TranscriptLine } from '#lib/player/transcript';
+	import { loadTranscript, type TranscriptSentence } from '#lib/player/transcript';
 	import TvTranscriptPanel from '#lib/components/tv/TvTranscriptPanel.svelte';
 	import TvUpNextPanel from '#lib/components/tv/TvUpNextPanel.svelte';
 
@@ -48,7 +48,7 @@
 	let videoFocusButton: HTMLButtonElement | undefined = $state();
 	let transcriptPanel: ReturnType<typeof TvTranscriptPanel> | undefined = $state();
 	let upNextPanel: ReturnType<typeof TvUpNextPanel> | undefined = $state();
-	let transcriptLines: TranscriptLine[] = $state([]);
+	let transcriptSentences: TranscriptSentence[] = $state([]);
 	let transcriptStatus: 'idle' | 'loading' | 'ready' | 'empty' | 'error' = $state('idle');
 	let transcriptVideoId: string | null = null;
 	// OK switches mode on keydown; its keyup must not reach the play/pause binding.
@@ -63,7 +63,7 @@
 		const video = data.video;
 		if (transcriptVideoId === video.videoId) return;
 		transcriptVideoId = video.videoId;
-		transcriptLines = [];
+		transcriptSentences = [];
 
 		const caption = pickOriginalLanguageCaption(video.captions ?? []);
 		if (!caption) {
@@ -73,10 +73,10 @@
 
 		transcriptStatus = 'loading';
 		try {
-			const lines = await loadTranscript(video.videoId, caption, video.fallbackPatch);
+			const sentences = await loadTranscript(video.videoId, caption, video.fallbackPatch);
 			if (transcriptVideoId !== video.videoId) return;
-			transcriptLines = lines;
-			transcriptStatus = lines.length > 0 ? 'ready' : 'empty';
+			transcriptSentences = sentences;
+			transcriptStatus = sentences.length > 0 ? 'ready' : 'empty';
 		} catch (error) {
 			console.error('Transcript failed to load', error);
 			if (transcriptVideoId !== video.videoId) return;
@@ -413,13 +413,13 @@
 		</button>
 
 		<section class="tv-bottom-panel">
-			<header class="tv-now-playing">
+			<div class="tv-now-playing">
 				<h5>{letterCase(data.video.title)}</h5>
 				<span>{data.video.author}</span>
-			</header>
+			</div>
 			<TvTranscriptPanel
 				bind:this={transcriptPanel}
-				lines={transcriptLines}
+				sentences={transcriptSentences}
 				status={transcriptStatus}
 				currentTime={playerCurrentTime}
 				onSeek={seekTo}
@@ -598,21 +598,28 @@
 		display: contents;
 	}
 
-	/* 3-panel layout: video top-left (2/3 width, 16:9), transcript below, up next on the right. */
+	/* 3-panel layout: video top-left (16:9), transcript below it, up next on the right. */
+	.tv-stage,
+	.tv-panels {
+		--tv-video-width: 58vw;
+		--tv-video-height: calc(var(--tv-video-width) * 9 / 16);
+	}
+
 	.tv-stage.panels :global(#player-container) {
 		position: fixed;
 		top: 0;
 		left: 0;
-		width: 66.6667vw;
-		height: 37.5vw;
+		width: var(--tv-video-width);
+		height: var(--tv-video-height);
 		max-width: none;
 		max-height: none;
 		flex: none;
 		z-index: 1;
 	}
 
+	/* ClosedCaptions forces display: block !important below 1000px wide (the TV is 960). */
 	.tv-stage.panels :global(#captions) {
-		display: none;
+		visibility: hidden;
 	}
 
 	.tv-panels {
@@ -631,8 +638,8 @@
 		position: absolute;
 		top: 0;
 		left: 0;
-		width: 66.6667vw;
-		height: 37.5vw;
+		width: var(--tv-video-width);
+		height: var(--tv-video-height);
 		margin: 0;
 		padding: 0;
 		border: 0;
@@ -643,8 +650,8 @@
 	}
 
 	.tv-video-focus:focus {
-		outline: none;
-		box-shadow: inset 0 0 0 3px var(--primary);
+		outline: 3px solid var(--primary);
+		outline-offset: -3px;
 	}
 
 	.tv-video-hint {
@@ -669,9 +676,9 @@
 	.tv-bottom-panel {
 		position: absolute;
 		left: 0;
-		top: 37.5vw;
+		top: var(--tv-video-height);
 		bottom: 0;
-		width: 66.6667vw;
+		width: var(--tv-video-width);
 		display: flex;
 		flex-direction: column;
 		padding: 0.5rem 1rem 0.25rem;
@@ -714,7 +721,7 @@
 		top: 0;
 		right: 0;
 		bottom: 0;
-		width: 33.3333vw;
+		left: var(--tv-video-width);
 		box-sizing: border-box;
 		background: #16161b;
 		border-left: 1px solid rgba(255, 255, 255, 0.08);
