@@ -67,15 +67,13 @@
 
 	// Offer a switch between the original audio and a Vietnamese dub, only when the video
 	// has a Vietnamese auto-dub (and is not originally Vietnamese).
-	const baseLanguage = (code: string | null | undefined) =>
-		(code ?? '').toLowerCase().split('-')[0];
 	const originalAudio = $derived($playerAudioOptions.find((option) => option.original));
 	const hasVietnameseDub = $derived(
 		!!originalAudio &&
 			baseLanguage(originalAudio.language) !== 'vi' &&
 			$playerAudioOptions.some((option) => baseLanguage(option.language) === 'vi')
 	);
-	const listeningVietnamese = $derived(baseLanguage($playerAudioLanguage) === 'vi');
+	const listeningVietnamese = $derived(baseLanguage($playerAudioLanguage ?? '') === 'vi');
 
 	function handleToggleAudio() {
 		selectAudio(listeningVietnamese ? 'original' : 'vi');
