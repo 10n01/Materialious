@@ -51,6 +51,11 @@ jobs:
         working-directory: ./materialious
         env:
           PUBLIC_DEFAULT_INVIDIOUS_INSTANCE: ${{ inputs.invidious_url || github.event.inputs.invidious_url || 'http://192.168.1.11:3000' }}
+          # Invidious fetches captions itself without a PO token, so YouTube returns
+          # empty VTT or a "Sorry" page. The companion (served under /companion on the
+          # same host) fetches them correctly, and also serves the DASH manifest that
+          # Invidious already redirects to.
+          PUBLIC_DEFAULT_COMPANION_INSTANCE: ${{ format('{0}/companion', inputs.invidious_url || github.event.inputs.invidious_url || 'http://192.168.1.11:3000') }}
         run: npm run build
 
       - name: Sync with Capacitor Android
