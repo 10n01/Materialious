@@ -843,10 +843,10 @@
 	   video area has focus. Left/Right move between them. */
 	.tv-video-actions {
 		position: absolute;
-		top: calc(var(--tv-video-height) - 2.6rem);
-		right: calc(100vw - var(--tv-video-left) - var(--tv-video-width) + 0.6rem);
+		top: calc(var(--tv-video-height) - 2rem);
+		right: calc(100vw - var(--tv-video-left) - var(--tv-video-width) + 0.5rem);
 		display: none;
-		gap: 0.4rem;
+		gap: 0.2rem;
 	}
 
 	.tv-video-actions.shown {
@@ -857,16 +857,16 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 2rem;
-		height: 2rem;
+		width: 1.5rem;
+		height: 1.5rem;
 		min-width: 0;
 		min-height: 0;
-		block-size: 2rem;
+		block-size: 1.5rem;
 		min-block-size: 0;
 		min-inline-size: 0;
 		margin: 0;
 		padding: 0;
-		border: 2px solid transparent;
+		border: 1.5px solid transparent;
 		border-radius: 999px;
 		background: rgba(0, 0, 0, 0.7);
 		color: #fff;
@@ -874,7 +874,7 @@
 	}
 
 	.tv-video-action i {
-		font-size: 1.15rem;
+		font-size: 0.95rem;
 	}
 
 	.tv-video-action.on i {
