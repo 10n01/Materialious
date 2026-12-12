@@ -467,9 +467,10 @@
 					console.error('Streaming failure:', error);
 					player.retryStreaming(5);
 				},
-				bufferingGoal: 30,
-				rebufferingGoal: 2,
-				bufferBehind: 15,
+				// The TV plays from a LAN companion: buffer more to ride out slow moments.
+				bufferingGoal: isAndroidTv() ? 60 : 30,
+				rebufferingGoal: isAndroidTv() ? 5 : 2,
+				bufferBehind: isAndroidTv() ? 30 : 15,
 				// Jump over small gaps in the buffer instead of stalling
 				// until the user manually seeks.
 				gapDetectionThreshold: 1,

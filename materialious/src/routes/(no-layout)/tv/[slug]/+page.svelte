@@ -89,9 +89,10 @@
 	// up next, transcript); Back again leaves the video. The video keeps playing.
 	let mode: 'fullscreen' | 'panels' = $state('fullscreen');
 	let videoFocusButton: HTMLButtonElement | undefined = $state();
-	let videoCcButton: HTMLButtonElement | undefined = $state();
-	// The video or its CC button has focus: show the small CC / full screen buttons.
-	let videoAreaFocus: 'video' | 'cc' | null = $state(null);
+	let videoActions: HTMLElement | undefined = $state();
+	// The video or one of its buttons has focus: show the small buttons over the video.
+	let videoAreaFocus: 'video' | 'action' | null = $state(null);
+	let videoPaused = $state(false);
 	let transcriptPanel: ReturnType<typeof TvTranscriptPanel> | undefined = $state();
 	let upNextPanel: ReturnType<typeof TvUpNextPanel> | undefined = $state();
 	let transcriptSentences: TranscriptSentence[] = $state([]);
@@ -250,15 +251,36 @@
 		event.preventDefault();
 		if (event.key === 'ArrowDown') transcriptPanel?.focus();
 		else if (event.key === 'ArrowRight') upNextPanel?.focus();
-		else if (event.key === 'ArrowLeft') videoCcButton?.focus();
+		else if (event.key === 'ArrowLeft') videoActionButtons().at(-1)?.focus();
 	}
 
-	// The CC button sits before the full screen one, at the bottom right of the video.
-	function handleVideoCcKeyDown(event: KeyboardEvent) {
+	// Buttons at the bottom right of the video (−10s, play/pause, +10s, CC), then the
+	// full screen one, which is the video itself. Left/Right move along the row.
+	function videoActionButtons(): HTMLButtonElement[] {
+		return [...(videoActions?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
+	}
+
+	function handleVideoActionKeyDown(event: KeyboardEvent) {
 		if (!event.key.startsWith('Arrow')) return;
 		event.preventDefault();
-		if (event.key === 'ArrowRight') videoFocusButton?.focus();
+		const buttons = videoActionButtons();
+		const index = buttons.indexOf(event.currentTarget as HTMLButtonElement);
+		if (event.key === 'ArrowLeft') buttons[index - 1]?.focus();
+		else if (event.key === 'ArrowRight') (buttons[index + 1] ?? videoFocusButton)?.focus();
 		else if (event.key === 'ArrowDown') transcriptPanel?.focus();
+	}
+
+	function seekBy(seconds: number) {
+		const element = playerElement;
+		if (!element) return;
+		const end = Number.isFinite(element.duration) ? element.duration : Infinity;
+		element.currentTime = Math.min(Math.max(element.currentTime + seconds, 0), end);
+	}
+
+	function togglePlay() {
+		if (!playerElement) return;
+		if (playerElement.paused) playerElement.play();
+		else playerElement.pause();
 	}
 
 	function handleTranscriptExit(direction: 'up' | 'left' | 'right') {
@@ -287,8 +309,18 @@
 		const onTimeUpdate = () => {
 			playerCurrentTime = element.currentTime;
 		};
+		const onPlayState = () => {
+			videoPaused = element.paused;
+		};
+		onPlayState();
 		element.addEventListener('timeupdate', onTimeUpdate);
-		return () => element.removeEventListener('timeupdate', onTimeUpdate);
+		element.addEventListener('play', onPlayState);
+		element.addEventListener('pause', onPlayState);
+		return () => {
+			element.removeEventListener('timeupdate', onTimeUpdate);
+			element.removeEventListener('play', onPlayState);
+			element.removeEventListener('pause', onPlayState);
+		};
 	});
 
 	function resetAutoHideTimer() {
@@ -532,15 +564,51 @@
 			onblur={() => (videoAreaFocus = null)}
 			aria-label={$_('layout.binds.toggleFullscreen')}
 		></button>
-		<div class="tv-video-actions" class:shown={videoAreaFocus !== null}>
+		<div
+			class="tv-video-actions"
+			class:shown={videoAreaFocus !== null}
+			bind:this={videoActions}
+		>
+			<button
+				type="button"
+				class="tv-video-action"
+				onclick={() => seekBy(-10)}
+				onkeydown={handleVideoActionKeyDown}
+				onfocus={() => (videoAreaFocus = 'action')}
+				onblur={() => (videoAreaFocus = null)}
+				aria-label="Lùi 10 giây"
+			>
+				<i>fast_rewind</i>
+			</button>
+			<button
+				type="button"
+				class="tv-video-action"
+				onclick={togglePlay}
+				onkeydown={handleVideoActionKeyDown}
+				onfocus={() => (videoAreaFocus = 'action')}
+				onblur={() => (videoAreaFocus = null)}
+				aria-label={videoPaused ? 'Phát' : 'Tạm dừng'}
+			>
+				<i>{videoPaused ? 'play_arrow' : 'pause'}</i>
+			</button>
+			<button
+				type="button"
+				class="tv-video-action"
+				onclick={() => seekBy(10)}
+				onkeydown={handleVideoActionKeyDown}
+				onfocus={() => (videoAreaFocus = 'action')}
+				onblur={() => (videoAreaFocus = null)}
+				aria-label="Tới 10 giây"
+			>
+				<i>fast_forward</i>
+			</button>
 			<button
 				type="button"
 				class="tv-video-action"
 				class:on={$activeCaptionTrack !== null}
-				bind:this={videoCcButton}
 				onclick={toggleSubtitles}
-				onkeydown={handleVideoCcKeyDown}
-				onfocus={() => (videoAreaFocus = 'cc')}
+				onkeydown={handleVideoActionKeyDown}
+				onfocus={() => (videoAreaFocus = 'action')}
 				onblur={() => (videoAreaFocus = null)}
 				aria-label="Bật hoặc tắt phụ đề"
 			>
