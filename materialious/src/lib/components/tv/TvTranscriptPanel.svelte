@@ -5,6 +5,7 @@
 	let {
 		sentences,
 		status,
+		errorText = '',
 		currentTime,
 		onActivate,
 		onFocusChange,
@@ -12,6 +13,7 @@
 	}: {
 		sentences: TranscriptSentence[];
 		status: 'idle' | 'loading' | 'ready' | 'empty' | 'error';
+		errorText?: string;
 		currentTime: number;
 		// OK pressed in the transcript (switches its language).
 		onActivate: () => void;
@@ -100,7 +102,7 @@
 			select(Math.max(activeIndex, 0));
 			return true;
 		}
-		if (status !== 'loading' || !scroller) return false;
+		if ((status !== 'loading' && status !== 'error') || !scroller) return false;
 		scroller.focus({ preventScroll: true });
 		return true;
 	}
@@ -170,7 +172,7 @@
 	{:else if status === 'empty'}
 		<p class="tv-transcript-status"><i>subtitles_off</i> Video này không có transcript</p>
 	{:else if status === 'error'}
-		<p class="tv-transcript-status"><i>error</i> Không tải được transcript</p>
+		<p class="tv-transcript-status"><i>error</i> {errorText || 'Không tải được transcript'}</p>
 	{:else}
 		{#each paragraphs as paragraph (paragraph.id)}
 			<p class="tv-transcript-paragraph">

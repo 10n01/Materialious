@@ -25,7 +25,12 @@
 		findCaptionInLanguage,
 		pickTranscriptCaption
 	} from '#lib/player/captions';
-	import { loadTranscript, type TranscriptSentence } from '#lib/player/transcript';
+	import {
+		findActiveIndex,
+		loadTranscript,
+		type TranscriptSentence
+	} from '#lib/player/transcript';
+	import { translateTranscript } from '#lib/player/translate';
 	import TvTranscriptPanel from '#lib/components/tv/TvTranscriptPanel.svelte';
 	import TvUpNextPanel from '#lib/components/tv/TvUpNextPanel.svelte';
 
@@ -95,10 +100,11 @@
 	// Language picked with OK in the transcript; null follows the audio (see pickTranscriptCaption).
 	let transcriptLanguageChoice: 'en' | 'vi' | null = $state(null);
 	let transcriptFocused = $state(false);
-	// OK in the transcript switches between English and Vietnamese when both exist.
+	let transcriptError = $state('');
+	// OK in the transcript switches between English and Vietnamese. Without Vietnamese
+	// captions, the English transcript is machine translated.
 	const canSwitchTranscriptLanguage = $derived(
-		!!findCaptionInLanguage(data.video.captions ?? [], 'en') &&
-			!!findCaptionInLanguage(data.video.captions ?? [], 'vi')
+		!!findCaptionInLanguage(data.video.captions ?? [], 'en')
 	);
 	// OK switches mode on keydown; its keyup must not reach the play/pause binding.
 	let swallowEnterKeyUp = false;
@@ -116,14 +122,17 @@
 		choice: 'en' | 'vi' | null
 	) {
 		const captions = video.captions ?? [];
-		const caption =
-			(choice ? findCaptionInLanguage(captions, choice) : undefined) ??
-			pickTranscriptCaption(captions, audioLanguage, originalLanguage);
-		const key = `${video.videoId}:${caption?.label ?? ''}`;
+		let caption = choice ? findCaptionInLanguage(captions, choice) : undefined;
+		// Vietnamese asked for but not available: translate the English transcript.
+		const translate = choice === 'vi' && !caption;
+		if (translate) caption = findCaptionInLanguage(captions, 'en');
+		caption ??= pickTranscriptCaption(captions, audioLanguage, originalLanguage);
+		const key = `${video.videoId}:${caption?.label ?? ''}${translate ? ':vi' : ''}`;
 		if (transcriptKey === key) return;
 		transcriptKey = key;
 		transcriptSentences = [];
-		transcriptLanguage = caption ? baseLanguage(caption.language_code) : null;
+		transcriptError = '';
+		transcriptLanguage = translate ? 'vi' : caption ? baseLanguage(caption.language_code) : null;
 
 		if (!caption) {
 			transcriptStatus = 'empty';
@@ -132,8 +141,40 @@
 
 		transcriptStatus = 'loading';
 		try {
-			const sentences = await loadTranscript(video.videoId, caption, video.fallbackPatch);
+			let sentences = await loadTranscript(video.videoId, caption, video.fallbackPatch);
 			if (transcriptKey !== key) return;
+			if (translate && sentences.length > 0) {
+				const shown = () => {
+					if (transcriptKey !== key || transcriptStatus === 'ready') return;
+					transcriptStatus = 'ready';
+					if (transcriptFocused) tick().then(() => transcriptPanel?.focus());
+				};
+				try {
+					sentences = await translateTranscript(
+						`${video.videoId}:${caption.label}`,
+						sentences,
+						baseLanguage(caption.language_code),
+						'vi',
+						findActiveIndex(sentences, playerCurrentTime),
+						(partial) => {
+							if (transcriptKey !== key) return;
+							transcriptSentences = partial;
+							shown();
+						}
+					);
+				} catch (error) {
+					console.error('Transcript translation failed', error);
+					if (transcriptKey !== key) return;
+					transcriptSentences = [];
+					transcriptError = 'Không dịch được sang tiếng Việt. Bấm OK để xem tiếng Anh';
+					transcriptStatus = 'error';
+					return;
+				}
+				if (transcriptKey !== key) return;
+				transcriptSentences = sentences;
+				shown();
+				return;
+			}
 			transcriptSentences = sentences;
 			transcriptStatus = sentences.length > 0 ? 'ready' : 'empty';
 			// Keep the focus in the transcript across a language switch.
@@ -503,6 +544,7 @@
 				bind:this={transcriptPanel}
 				sentences={transcriptSentences}
 				status={transcriptStatus}
+				errorText={transcriptError}
 				currentTime={playerCurrentTime}
 				onActivate={switchTranscriptLanguage}
 				onFocusChange={(focused) => (transcriptFocused = focused)}
