@@ -252,13 +252,15 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.15rem;
-		margin-bottom: 0.9rem;
+		margin-bottom: 0.8rem;
+		/* 15% smaller than the running paragraphs (0.95rem), so more lines fit. */
+		font-size: 0.81rem;
 		line-height: 1.45;
 	}
 
 	.tv-transcript-sentence.line {
 		display: grid;
-		grid-template-columns: 3.4rem 1fr;
+		grid-template-columns: 3rem 1fr;
 		align-items: baseline;
 		padding: 0.2rem 0.4rem 0.2rem 0;
 	}
@@ -266,7 +268,7 @@
 	.tv-transcript-time {
 		padding-right: 0.6rem;
 		text-align: right;
-		font-size: 0.72rem;
+		font-size: 0.62rem;
 		font-variant-numeric: tabular-nums;
 		color: color-mix(in srgb, var(--primary) 70%, #fff);
 		opacity: 0.85;

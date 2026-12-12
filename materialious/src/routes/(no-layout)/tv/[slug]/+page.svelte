@@ -720,6 +720,19 @@
 		z-index: 1;
 	}
 
+	/* Subtitles: a lighter background than the player setting, so they cover less of the
+	   video; the text shadow keeps them readable. */
+	.tv-stage :global(#captions) {
+		--cue-bg-color: rgba(0, 0, 0, 0.5) !important;
+	}
+
+	/* On the small video: a bit larger than the size scaled from the video (~8.6px), and
+	   lower, closer to the bottom edge. */
+	.tv-stage.panels :global(#captions) {
+		--cue-font-size: 10.5px !important;
+		bottom: 12px !important;
+	}
+
 	/* Player shows its own timeline and clock after a seek; the panels have their own UI. */
 	.tv-stage.panels :global(#player-controls),
 	.tv-stage.panels :global(#mobile-time) {
