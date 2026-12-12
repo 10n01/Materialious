@@ -6,6 +6,7 @@
 		sentences,
 		status,
 		errorText = '',
+		showTimes = false,
 		currentTime,
 		onActivate,
 		onFocusChange,
@@ -14,6 +15,8 @@
 		sentences: TranscriptSentence[];
 		status: 'idle' | 'loading' | 'ready' | 'empty' | 'error';
 		errorText?: string;
+		// Show the start time before each sentence.
+		showTimes?: boolean;
 		currentTime: number;
 		// OK pressed in the transcript (switches its language).
 		onActivate: () => void;
@@ -40,7 +43,10 @@
 
 	// Paragraphs in the window, each with its sentences and their global indices.
 	const paragraphs = $derived.by(() => {
-		const result: { id: number; sentences: { index: number; text: string }[] }[] = [];
+		const result: {
+			id: number;
+			sentences: { index: number; text: string; start: number }[];
+		}[] = [];
 		for (let index = firstSentenceOf(firstParagraph); index < sentences.length; index++) {
 			const sentence = sentences[index];
 			if (sentence.paragraph >= lastParagraph) break;
@@ -49,7 +55,7 @@
 				paragraph = { id: sentence.paragraph, sentences: [] };
 				result.push(paragraph);
 			}
-			paragraph.sentences.push({ index, text: sentence.text });
+			paragraph.sentences.push({ index, text: sentence.text, start: sentence.start });
 		}
 		return result;
 	});
@@ -63,6 +69,15 @@
 			else high = mid;
 		}
 		return low;
+	}
+
+	// 75 -> "1:15", 3675 -> "1:01:15".
+	function formatTime(seconds: number): string {
+		const total = Math.max(0, Math.floor(seconds));
+		const hours = Math.floor(total / 3600);
+		const minutes = Math.floor((total % 3600) / 60);
+		const secs = String(total % 60).padStart(2, '0');
+		return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${secs}` : `${minutes}:${secs}`;
 	}
 
 	function sentenceElement(index: number): HTMLElement | null {
@@ -175,15 +190,18 @@
 		<p class="tv-transcript-status"><i>error</i> {errorText || 'Không tải được transcript'}</p>
 	{:else}
 		{#each paragraphs as paragraph (paragraph.id)}
-			<p class="tv-transcript-paragraph">
+			<p class="tv-transcript-paragraph" class:lines={showTimes}>
 				{#each paragraph.sentences as sentence (sentence.index)}
 					<span
 						class="tv-transcript-sentence"
+						class:line={showTimes}
 						class:past={sentence.index < activeIndex}
 						class:active={sentence.index === activeIndex}
 						data-index={sentence.index}
-						tabindex="-1">{sentence.text}</span
-					>{' '}
+						tabindex="-1"
+						>{#if showTimes}<span class="tv-transcript-time">{formatTime(sentence.start)}</span
+							><span>{sentence.text}</span>{:else}{sentence.text}{/if}</span
+					>{#if !showTimes}{' '}{/if}
 				{/each}
 			</p>
 		{/each}
@@ -226,6 +244,36 @@
 		transition:
 			color 0.25s ease,
 			background-color 0.25s ease;
+	}
+
+	/* With times (Vietnamese): one sentence per line, the time in its own column so the
+	   text lines up and wraps under itself. */
+	.tv-transcript-paragraph.lines {
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+		margin-bottom: 0.9rem;
+		line-height: 1.45;
+	}
+
+	.tv-transcript-sentence.line {
+		display: grid;
+		grid-template-columns: 3.4rem 1fr;
+		align-items: baseline;
+		padding: 0.2rem 0.4rem 0.2rem 0;
+	}
+
+	.tv-transcript-time {
+		padding-right: 0.6rem;
+		text-align: right;
+		font-size: 0.72rem;
+		font-variant-numeric: tabular-nums;
+		color: color-mix(in srgb, var(--primary) 70%, #fff);
+		opacity: 0.85;
+	}
+
+	.tv-transcript-sentence.past .tv-transcript-time {
+		opacity: 0.5;
 	}
 
 	.tv-transcript-sentence.past {

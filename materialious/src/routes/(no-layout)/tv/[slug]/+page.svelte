@@ -89,6 +89,9 @@
 	// up next, transcript); Back again leaves the video. The video keeps playing.
 	let mode: 'fullscreen' | 'panels' = $state('fullscreen');
 	let videoFocusButton: HTMLButtonElement | undefined = $state();
+	let videoCcButton: HTMLButtonElement | undefined = $state();
+	// The video or its CC button has focus: show the small CC / full screen buttons.
+	let videoAreaFocus: 'video' | 'cc' | null = $state(null);
 	let transcriptPanel: ReturnType<typeof TvTranscriptPanel> | undefined = $state();
 	let upNextPanel: ReturnType<typeof TvUpNextPanel> | undefined = $state();
 	let transcriptSentences: TranscriptSentence[] = $state([]);
@@ -247,6 +250,15 @@
 		event.preventDefault();
 		if (event.key === 'ArrowDown') transcriptPanel?.focus();
 		else if (event.key === 'ArrowRight') upNextPanel?.focus();
+		else if (event.key === 'ArrowLeft') videoCcButton?.focus();
+	}
+
+	// The CC button sits before the full screen one, at the bottom right of the video.
+	function handleVideoCcKeyDown(event: KeyboardEvent) {
+		if (!event.key.startsWith('Arrow')) return;
+		event.preventDefault();
+		if (event.key === 'ArrowRight') videoFocusButton?.focus();
+		else if (event.key === 'ArrowDown') transcriptPanel?.focus();
 	}
 
 	function handleTranscriptExit(direction: 'up' | 'left' | 'right') {
@@ -516,10 +528,28 @@
 			bind:this={videoFocusButton}
 			onclick={enterFullscreen}
 			onkeydown={handleVideoFocusKeyDown}
+			onfocus={() => (videoAreaFocus = 'video')}
+			onblur={() => (videoAreaFocus = null)}
 			aria-label={$_('layout.binds.toggleFullscreen')}
-		>
-			<span class="tv-video-hint"><i>fullscreen</i> OK</span>
-		</button>
+		></button>
+		<div class="tv-video-actions" class:shown={videoAreaFocus !== null}>
+			<button
+				type="button"
+				class="tv-video-action"
+				class:on={$activeCaptionTrack !== null}
+				bind:this={videoCcButton}
+				onclick={toggleSubtitles}
+				onkeydown={handleVideoCcKeyDown}
+				onfocus={() => (videoAreaFocus = 'cc')}
+				onblur={() => (videoAreaFocus = null)}
+				aria-label="Bật hoặc tắt phụ đề"
+			>
+				<i>{$activeCaptionTrack !== null ? 'closed_caption' : 'closed_caption_disabled'}</i>
+			</button>
+			<span class="tv-video-action" class:focused={videoAreaFocus === 'video'}>
+				<i>fullscreen</i>
+			</span>
+		</div>
 
 		<section class="tv-bottom-panel">
 			<div class="tv-now-playing">
@@ -533,7 +563,6 @@
 						{#if canSwitchTranscriptLanguage}
 							<b class:on={transcriptLanguage === 'en'}>EN</b>
 							<b class:on={transcriptLanguage === 'vi'}>VI</b>
-							{#if transcriptFocused}<small>OK: đổi</small>{/if}
 						{:else}
 							<b class="on">{transcriptLanguage.toUpperCase()}</b>
 						{/if}
@@ -545,6 +574,7 @@
 				sentences={transcriptSentences}
 				status={transcriptStatus}
 				errorText={transcriptError}
+				showTimes={transcriptLanguage === 'vi'}
 				currentTime={playerCurrentTime}
 				onActivate={switchTranscriptLanguage}
 				onFocusChange={(focused) => (transcriptFocused = focused)}
@@ -690,11 +720,6 @@
 		z-index: 1;
 	}
 
-	/* ClosedCaptions forces display: block !important below 1000px wide (the TV is 960). */
-	.tv-stage.panels :global(#captions) {
-		visibility: hidden;
-	}
-
 	/* Player shows its own timeline and clock after a seek; the panels have their own UI. */
 	.tv-stage.panels :global(#player-controls),
 	.tv-stage.panels :global(#mobile-time) {
@@ -733,23 +758,53 @@
 		outline-offset: -3px;
 	}
 
-	.tv-video-hint {
+	/* Small CC and full screen buttons at the bottom right of the video, shown while the
+	   video area has focus. Left/Right move between them. */
+	.tv-video-actions {
 		position: absolute;
-		right: 0.75rem;
-		bottom: 0.75rem;
+		top: calc(var(--tv-video-height) - 2.6rem);
+		right: calc(100vw - var(--tv-video-left) - var(--tv-video-width) + 0.6rem);
 		display: none;
+		gap: 0.4rem;
+	}
+
+	.tv-video-actions.shown {
+		display: flex;
+	}
+
+	.tv-video-action {
+		display: inline-flex;
 		align-items: center;
-		gap: 0.3rem;
-		padding: 0.2rem 0.6rem;
+		justify-content: center;
+		width: 2rem;
+		height: 2rem;
+		min-width: 0;
+		min-height: 0;
+		block-size: 2rem;
+		min-block-size: 0;
+		min-inline-size: 0;
+		margin: 0;
+		padding: 0;
+		border: 2px solid transparent;
 		border-radius: 999px;
 		background: rgba(0, 0, 0, 0.7);
 		color: #fff;
-		font-size: 0.75rem;
-		font-weight: 600;
+		box-sizing: border-box;
 	}
 
-	.tv-video-focus:focus .tv-video-hint {
-		display: inline-flex;
+	.tv-video-action i {
+		font-size: 1.15rem;
+	}
+
+	.tv-video-action.on i {
+		color: var(--primary);
+	}
+
+	.tv-video-action:focus,
+	.tv-video-action.focused {
+		outline: none;
+		border-color: var(--primary);
+		background: rgba(0, 0, 0, 0.85);
 	}
 
 	.tv-bottom-panel {
@@ -815,11 +870,6 @@
 		color: var(--on-primary);
 	}
 
-	.tv-transcript-lang small {
-		padding: 0 0.35rem 0 0.2rem;
-		font-size: 0.62rem;
-		color: rgba(255, 255, 255, 0.75);
-	}
 
 	.tv-now-playing span {
 		flex-shrink: 0;
