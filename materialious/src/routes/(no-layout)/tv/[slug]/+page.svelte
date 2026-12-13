@@ -865,10 +865,10 @@
 		--cue-bg-color: rgba(0, 0, 0, 0.5) !important;
 	}
 
-	/* On the small video: a bit larger than the size scaled from the video (~8.6px), and
+	/* On the small video: larger than the size scaled from the video (~8.6px), and
 	   lower, closer to the bottom edge. */
 	.tv-stage.panels :global(#captions) {
-		--cue-font-size: 10.5px !important;
+		--cue-font-size: 12px !important;
 		bottom: 12px !important;
 	}
 
@@ -921,11 +921,11 @@
 		align-items: center;
 		gap: 0.25rem;
 		height: 1.5rem;
-		padding: 0 0.55rem;
+		padding: 0 0.5rem;
 		border-radius: 999px;
 		background: rgba(0, 0, 0, 0.7);
 		color: #fff;
-		font-size: 0.7rem;
+		font-size: 0.6rem;
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
 		pointer-events: none;

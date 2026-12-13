@@ -9,24 +9,34 @@ import sys
 def main():
     token = subprocess.check_output(['gh', 'auth', 'token']).decode().strip()
     
-    # 1. Get latest workflow run artifact
+    # 1. Pick the artifact to download: the newest one, or the one built from the commit
+    #    given as the first argument (a SHA prefix, e.g. `python download_fast.py 6adc4d14`).
+    #    The API does not list artifacts by creation time (IDs are not always increasing),
+    #    so sort them here instead of taking the first one.
     repo = '10n01/Materialious'
-    artifacts_url = f'https://api.github.com/repos/{repo}/actions/artifacts?per_page=1'
+    wanted_sha = sys.argv[1].lower() if len(sys.argv) > 1 else None
+    artifacts_url = f'https://api.github.com/repos/{repo}/actions/artifacts?per_page=100'
     req = urllib.request.Request(artifacts_url, headers={
         'Authorization': 'Bearer ' + token,
         'Accept': 'application/vnd.github+json'
     })
     with urllib.request.urlopen(req) as resp:
         data = json.loads(resp.read().decode())
-    
-    if not data.get('artifacts'):
-        print("No artifacts found!")
+
+    artifacts = [a for a in data.get('artifacts', []) if not a.get('expired')]
+    if wanted_sha:
+        artifacts = [a for a in artifacts
+                     if (a.get('workflow_run') or {}).get('head_sha', '').startswith(wanted_sha)]
+    if not artifacts:
+        print(f"No artifacts found{' for commit ' + wanted_sha if wanted_sha else ''}!")
         sys.exit(1)
-        
-    latest_art = data['artifacts'][0]
+
+    latest_art = max(artifacts, key=lambda a: a['created_at'])
     art_id = latest_art['id']
     art_name = latest_art['name']
-    print(f"Latest Artifact: {art_name} (ID: {art_id}, size: {latest_art['size_in_bytes'] / (1024*1024):.2f} MB)")
+    art_sha = (latest_art.get('workflow_run') or {}).get('head_sha', '')[:8]
+    print(f"Latest Artifact: {art_name} (ID: {art_id}, commit: {art_sha}, "
+          f"created: {latest_art['created_at']}, size: {latest_art['size_in_bytes'] / (1024*1024):.2f} MB)")
 
     # 2. Get pre-signed download URL (handling 302 redirect)
     dl_url = f'https://api.github.com/repos/{repo}/actions/artifacts/{art_id}/zip'

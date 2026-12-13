@@ -7,7 +7,7 @@ export interface TranscriptSentence {
 	paragraph: number;
 }
 
-interface Word {
+export interface Word {
 	time: number;
 	// When the word was last heard: its own time with per-word timing, else the cue end.
 	end: number;
@@ -18,7 +18,7 @@ interface Word {
 
 // Cues this short only repeat the previous line in YouTube's "rolling" auto-generated captions.
 const MIN_CUE_SECONDS = 0.05;
-const SENTENCE_END = /[.?!…。？！]["'”’)\]]*$/;
+export const SENTENCE_END = /[.?!…。？！]["'”’)\]]*$/;
 // A sentence is cut at the next cue boundary once it gets this long (unpunctuated speech).
 const MAX_SENTENCE_WORDS = 30;
 const PARAGRAPH_PAUSE_SECONDS = 2;
@@ -60,7 +60,7 @@ function cleanText(text: string): string {
  * (`word<00:00:01.240><c> next</c>`); repeated rows are skipped and the tags give each
  * word its own time. Rows without tags take the cue's start time.
  */
-function parseWords(vtt: string): Word[] {
+export function parseWords(vtt: string): Word[] {
 	const words: Word[] = [];
 	const blocks = vtt.replace(/\r/g, '').split(/\n{2,}/);
 	let lastRow = '';
