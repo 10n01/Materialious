@@ -915,7 +915,9 @@
 		position: absolute;
 		top: calc(var(--tv-video-height) - 2rem);
 		left: calc(var(--tv-video-left) + 0.5rem);
-		display: none;
+		display: inline-flex;
+		opacity: 0;
+		transition: opacity 0.2s ease;
 		align-items: center;
 		gap: 0.25rem;
 		height: 1.5rem;
@@ -934,9 +936,6 @@
 		font-weight: 500;
 	}
 
-	.tv-video-time.shown {
-		display: inline-flex;
-	}
 
 	/* Small CC and full screen buttons at the bottom right of the video, shown while the
 	   video area has focus. Left/Right move between them. */
@@ -944,12 +943,16 @@
 		position: absolute;
 		top: calc(var(--tv-video-height) - 2rem);
 		right: calc(100vw - var(--tv-video-left) - var(--tv-video-width) + 0.5rem);
-		display: none;
+		display: flex;
 		gap: 0.2rem;
+		/* Hidden with opacity, not display: a hidden button must still take the focus. */
+		opacity: 0;
+		transition: opacity 0.2s ease;
 	}
 
-	.tv-video-actions.shown {
-		display: flex;
+	.tv-video-actions.shown,
+	.tv-video-time.shown {
+		opacity: 1;
 	}
 
 	.tv-video-action {
