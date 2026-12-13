@@ -90,6 +90,11 @@
 	let mode: 'fullscreen' | 'panels' = $state('fullscreen');
 	let videoFocusButton: HTMLButtonElement | undefined = $state();
 	let videoActions: HTMLElement | undefined = $state();
+	let videoPlayButton: HTMLButtonElement | undefined = $state();
+	// The buttons and time over the small video hide after a while without a key press.
+	const VIDEO_CONTROLS_HIDE_MS = 6000;
+	let videoControlsVisible = $state(true);
+	let videoControlsTimer: ReturnType<typeof setTimeout> | undefined;
 	// The video or one of its buttons has focus: show the small buttons over the video.
 	let videoAreaFocus: 'video' | 'action' | null = $state(null);
 	let videoPaused = $state(false);
@@ -207,7 +212,7 @@
 		if (isSeeking) stopSeeking();
 		showControls = false;
 		mode = 'panels';
-		tick().then(() => videoFocusButton?.focus());
+		tick().then(focusVideoArea);
 	}
 
 	function enterFullscreen() {
@@ -246,7 +251,46 @@
 		});
 	}
 
+	// The small video is entered on its play/pause button.
+	function focusVideoArea() {
+		(videoPlayButton ?? videoFocusButton)?.focus();
+	}
+
+	function pokeVideoControls() {
+		videoControlsVisible = true;
+		clearTimeout(videoControlsTimer);
+		videoControlsTimer = setTimeout(() => (videoControlsVisible = false), VIDEO_CONTROLS_HIDE_MS);
+	}
+
+	// Shown while the video area has focus, until it has been left alone for a while.
+	$effect(() => {
+		if (videoAreaFocus === null) {
+			videoControlsVisible = true;
+			return;
+		}
+		pokeVideoControls();
+		return () => clearTimeout(videoControlsTimer);
+	});
+
+	// Any key shows the hidden controls again; OK and Left/Right only do that, so a key
+	// pressed without seeing the buttons does not act on one. OK also goes back to play/pause.
+	function wakeVideoControls(event: KeyboardEvent): boolean {
+		const wasHidden = !videoControlsVisible;
+		pokeVideoControls();
+		if (!wasHidden || !['Enter', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return false;
+		event.preventDefault();
+		event.stopPropagation();
+		if (event.key === 'Enter') videoPlayButton?.focus();
+		return true;
+	}
+
+	// Slow-down button on the small video: 1.0 <-> 0.9 (any other speed goes back to 1.0).
+	function toggleSlowSpeed() {
+		setSpeed(Math.abs(currentSpeed - 1) < 0.01 ? 0.9 : 1.0);
+	}
+
 	function handleVideoFocusKeyDown(event: KeyboardEvent) {
+		if (wakeVideoControls(event)) return;
 		if (!event.key.startsWith('Arrow')) return;
 		event.preventDefault();
 		if (event.key === 'ArrowDown') transcriptPanel?.focus();
@@ -261,6 +305,7 @@
 	}
 
 	function handleVideoActionKeyDown(event: KeyboardEvent) {
+		if (wakeVideoControls(event)) return;
 		if (!event.key.startsWith('Arrow')) return;
 		event.preventDefault();
 		const buttons = videoActionButtons();
@@ -277,6 +322,15 @@
 		element.currentTime = Math.min(Math.max(element.currentTime + seconds, 0), end);
 	}
 
+	// 75 -> "1:15", 3675 -> "1:01:15".
+	function formatClock(seconds: number): string {
+		const total = Math.max(0, Math.floor(seconds || 0));
+		const hours = Math.floor(total / 3600);
+		const minutes = Math.floor((total % 3600) / 60);
+		const secs = String(total % 60).padStart(2, '0');
+		return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${secs}` : `${minutes}:${secs}`;
+	}
+
 	function togglePlay() {
 		if (!playerElement) return;
 		if (playerElement.paused) playerElement.play();
@@ -285,14 +339,14 @@
 
 	function handleTranscriptExit(direction: 'up' | 'left' | 'right') {
 		if (direction === 'right' && upNextPanel?.focus()) return;
-		videoFocusButton?.focus();
+		focusVideoArea();
 	}
 
 	// Keys handled by the panels must not drive the full-screen bindings; if focus was
 	// lost, put it back on the video.
 	function inPanels(): boolean {
 		if (mode !== 'panels') return false;
-		if (!document.activeElement?.closest('.tv-panels')) videoFocusButton?.focus();
+		if (!document.activeElement?.closest('.tv-panels')) focusVideoArea();
 		return true;
 	}
 
@@ -564,9 +618,13 @@
 			onblur={() => (videoAreaFocus = null)}
 			aria-label={$_('layout.binds.toggleFullscreen')}
 		></button>
+		<div class="tv-video-time" class:shown={videoAreaFocus !== null && videoControlsVisible}>
+			{formatClock(playerCurrentTime)}{#if data.video.lengthSeconds > 0}
+				<span>/ {formatClock(data.video.lengthSeconds)}</span>{/if}
+		</div>
 		<div
 			class="tv-video-actions"
-			class:shown={videoAreaFocus !== null}
+			class:shown={videoAreaFocus !== null && videoControlsVisible}
 			bind:this={videoActions}
 		>
 			<button
@@ -583,6 +641,7 @@
 			<button
 				type="button"
 				class="tv-video-action"
+				bind:this={videoPlayButton}
 				onclick={togglePlay}
 				onkeydown={handleVideoActionKeyDown}
 				onfocus={() => (videoAreaFocus = 'action')}
@@ -601,6 +660,18 @@
 				aria-label="Tới 10 giây"
 			>
 				<i>fast_forward</i>
+			</button>
+			<button
+				type="button"
+				class="tv-video-action tv-video-speed"
+				class:on={Math.abs(currentSpeed - 1) >= 0.01}
+				onclick={toggleSlowSpeed}
+				onkeydown={handleVideoActionKeyDown}
+				onfocus={() => (videoAreaFocus = 'action')}
+				onblur={() => (videoAreaFocus = null)}
+				aria-label="Tốc độ phát 1.0 hoặc 0.9"
+			>
+				×{currentSpeed.toFixed(currentSpeed * 10 === Math.round(currentSpeed * 10) ? 1 : 2)}
 			</button>
 			<button
 				type="button"
@@ -657,7 +728,7 @@
 				videos={upNextVideos}
 				currentVideoId={data.video.videoId}
 				onSelect={playUpNext}
-				onExit={() => videoFocusButton?.focus()}
+				onExit={focusVideoArea}
 			/>
 		</aside>
 	</div>
@@ -834,9 +905,37 @@
 		box-shadow: none;
 	}
 
+	/* No ring around the video: the buttons over it show where the focus is. */
 	.tv-video-focus:focus {
-		outline: 3px solid var(--primary);
-		outline-offset: -3px;
+		outline: none;
+	}
+
+	/* Elapsed / total time at the bottom left of the small video, shown with the buttons. */
+	.tv-video-time {
+		position: absolute;
+		top: calc(var(--tv-video-height) - 2rem);
+		left: calc(var(--tv-video-left) + 0.5rem);
+		display: none;
+		align-items: center;
+		gap: 0.25rem;
+		height: 1.5rem;
+		padding: 0 0.55rem;
+		border-radius: 999px;
+		background: rgba(0, 0, 0, 0.7);
+		color: #fff;
+		font-size: 0.7rem;
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+		pointer-events: none;
+	}
+
+	.tv-video-time span {
+		color: rgba(255, 255, 255, 0.65);
+		font-weight: 500;
+	}
+
+	.tv-video-time.shown {
+		display: inline-flex;
 	}
 
 	/* Small CC and full screen buttons at the bottom right of the video, shown while the
@@ -877,8 +976,19 @@
 		font-size: 0.95rem;
 	}
 
-	.tv-video-action.on i {
+	.tv-video-action.on i,
+	.tv-video-speed.on {
 		color: var(--primary);
+	}
+
+	/* Speed label instead of an icon, a bit wider for "0.9×". */
+	.tv-video-speed {
+		width: auto;
+		min-width: 1.5rem;
+		padding: 0 0.4rem;
+		font-size: 0.62rem;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.tv-video-action:focus,
