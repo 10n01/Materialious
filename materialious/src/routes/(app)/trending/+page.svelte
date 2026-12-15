@@ -2,7 +2,7 @@
 	import type { TrendingCategory as Category } from '#lib/api/youtubejs/trending';
 
 	// Survives leaving the page, so Back from a video returns to the same tab.
-	let rememberedTab: Category = 'music';
+	let rememberedTab: Category = 'news';
 </script>
 
 <script lang="ts">
@@ -15,9 +15,10 @@
 	import { skipHistoryFor } from '#lib/watch';
 
 	const tabs: { id: TrendingCategory; label: string; icon: string }[] = [
-		{ id: 'music', label: 'tv.trendingMusic', icon: 'music_note' },
 		{ id: 'news', label: 'tv.trendingNews', icon: 'newspaper' },
-		{ id: 'sports', label: 'tv.trendingSports', icon: 'sports_soccer' }
+		{ id: 'music', label: 'tv.trendingMusic', icon: 'music_note' },
+		{ id: 'sports', label: 'tv.trendingSports', icon: 'sports_soccer' },
+		{ id: 'finance', label: 'tv.trendingFinance', icon: 'show_chart' }
 	];
 
 	let activeTab: TrendingCategory = $state(rememberedTab);

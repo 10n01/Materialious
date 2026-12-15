@@ -428,6 +428,7 @@
 		"trendingMusic": "Music",
 		"trendingNews": "News",
 		"trendingSports": "Sports",
+		"trendingFinance": "Finance",
 		"trendingFailed": "Couldn't load the list from YouTube. Press OK on a tab to try again.",
 		"holdToDelete": "Hold OK to delete",
 		"removeFromHistory": "Remove from history?",
