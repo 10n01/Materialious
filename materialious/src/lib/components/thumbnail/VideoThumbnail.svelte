@@ -148,7 +148,7 @@
 	class:use-flex-column={!sideways}
 	class:tv-root={isAndroidTv()}
 	bind:this={thumbnailElement}
-	tabindex="0"
+	tabindex={isAndroidTv() ? -1 : 0}
 	role="button"
 	onmouseleave={() => (thumbnailActionsVisible = false)}
 >

@@ -113,10 +113,8 @@
 
 				focusedItemId = $feedLastItemId;
 				await timeout(0);
-				const focusable = element.querySelector('a, button, [tabindex]');
-				if (focusable instanceof HTMLElement) {
-					focusable.focus();
-				}
+				// The card itself is focusable (tabindex 0) and shows the ring.
+				element.focus();
 			}
 
 			feedLastItemId.set(undefined);
