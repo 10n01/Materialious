@@ -69,7 +69,7 @@ const VIETNAMESE_LETTERS = /[ăâđêôơưàáảãạằắẳẵặầấẩ�
 // Videos shown per tab, and the oldest publish age kept (none: any age).
 const TAB_LIMIT: Record<TrendingCategory, number> = {
 	news: 12,
-	finance: 12,
+	finance: 20,
 	music: 20,
 	karaoke: 20,
 	sports: 12
@@ -185,6 +185,9 @@ type OutletQuery = {
 	uploadDate: 'today' | 'week';
 	order: 'newest' | 'popular';
 	keepTitle: (title: string) => boolean;
+	perOutlet?: number;
+	/** Keep recordings of livestreams ("Streamed 3h ago"). */
+	withStreams?: boolean;
 };
 
 /** An outlet's own videos from a search for its name; others' videos are dropped. */
@@ -205,10 +208,10 @@ async function getOutletVideos(
 					video.author.trim().toLowerCase() === outlet.toLowerCase() &&
 					video.lengthSeconds > 60 &&
 					query.keepTitle(video.title) &&
-					!/streamed|trực tiếp/i.test(video.publishedText ?? '')
+					(query.withStreams || !/streamed|trực tiếp/i.test(video.publishedText ?? ''))
 			);
 		if (query.order === 'newest') own.sort(newestFirst);
-		return own.slice(0, PER_OUTLET);
+		return own.slice(0, query.perOutlet ?? PER_OUTLET);
 	} catch (error) {
 		console.warn('[Materialious] Trending outlet failed', outlet, error);
 		return [];
@@ -275,12 +278,33 @@ function getInnertubeFor(location: string, lang: string): Promise<Innertube> {
 	return session;
 }
 
+// Finance: the newest videos (last 24 hours) first, then this week's most viewed.
+const FINANCE_NEWEST = 8;
+
 async function getFinance(): Promise<Video[]> {
-	return getFromOutlets(await getInnertubeFor('US', 'en'), FINANCE_OUTLETS, {
-		uploadDate: 'week',
-		order: 'popular',
-		keepTitle: (title) => FINANCE_TOPIC.test(title)
-	});
+	const innertube = await getInnertubeFor('US', 'en');
+	const keepTitle = (title: string) => FINANCE_TOPIC.test(title);
+	const withStreams = true;
+	const [newest, popular] = await Promise.all([
+		getFromOutlets(innertube, FINANCE_OUTLETS, {
+			uploadDate: 'today',
+			order: 'newest',
+			keepTitle,
+			withStreams
+		}),
+		getFromOutlets(innertube, FINANCE_OUTLETS, {
+			uploadDate: 'week',
+			order: 'popular',
+			keepTitle,
+			withStreams,
+			// Enough for 12 after the newest ones are taken out.
+			perOutlet: 3
+		})
+	]);
+	const first = newest.slice(0, FINANCE_NEWEST);
+	const shown = new Set(first.map((video) => video.videoId));
+	// Fewer than 8 new videos: the most viewed fill the rest of the tab.
+	return [...first, ...popular.filter((video) => !shown.has(video.videoId))];
 }
 
 async function getKaraoke(): Promise<Video[]> {
