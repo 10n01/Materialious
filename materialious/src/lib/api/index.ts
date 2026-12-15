@@ -418,12 +418,16 @@ export async function deleteWatchHistoryItem(videoId: string) {
 	await localDb.watchHistory.delete(videoId);
 }
 
+// Videos playing now that must stay out of history (Shorts, Trending).
+export const historyExcludedVideoIds = new Set<string>();
+
 export async function updateWatchHistory(
 	videoId: string,
 	progress: number,
 	fetchOptions: RequestInit = {}
 ) {
 	if (!get(watchHistoryEnabledStore)) return;
+	if (historyExcludedVideoIds.has(videoId)) return;
 
 	if (isMaterialiousAccountActive()) {
 		return updateWatchHistoryBackend(videoId, progress);

@@ -19,7 +19,7 @@ export function getPages(): Pages {
 			// TV only: YouTube's regional charts and category lists (see routes/(app)/trending).
 			icon: 'trending_up',
 			href: '/trending',
-			name: 'Trending',
+			name: get(_)('pages.trending'),
 			requiresAuth: false
 		},
 		{

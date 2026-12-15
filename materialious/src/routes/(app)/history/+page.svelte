@@ -4,6 +4,7 @@
 	import { deleteWatchHistoryItem, getWatchHistory } from '#lib/api/index';
 	import { pushBackHandler } from '#lib/backButton';
 	import type { FeedItems } from '#lib/feed';
+	import { _ } from '#lib/i18n/index';
 	import { isAndroidTv } from '#lib/utils';
 	import { onMount, tick } from 'svelte';
 
@@ -99,7 +100,7 @@
 	items={videos}
 	tvGrid
 	onItemLongPress={isAndroidTv() ? openDelete : undefined}
-	longPressHint={isAndroidTv() ? 'Giữ OK để xóa' : undefined}
+	longPressHint={isAndroidTv() ? $_('tv.holdToDelete') : undefined}
 />
 <InfiniteLoading on:infinite={loadMore} />
 
@@ -109,19 +110,19 @@
 			class="delete-dialog"
 			role="dialog"
 			aria-modal="true"
-			aria-label="Xóa khỏi lịch sử"
+			aria-label={$_('tv.removeFromHistory')}
 			tabindex="-1"
 			onkeydown={handleDialogKeyDown}
 			onkeyup={handleDialogKeyUp}
 		>
-			<p class="delete-heading">Xóa khỏi lịch sử?</p>
+			<p class="delete-heading">{$_('tv.removeFromHistory')}</p>
 			<p class="delete-video">{pendingDelete.title}</p>
 			<nav class="delete-actions">
 				<button bind:this={deleteButton} class="delete-confirm" onclick={confirmDelete}>
 					<i>delete</i>
-					<span>Xóa</span>
+					<span>{$_('delete')}</span>
 				</button>
-				<button bind:this={cancelButton} class="delete-cancel" onclick={closeDelete}>Hủy</button>
+				<button bind:this={cancelButton} class="delete-cancel" onclick={closeDelete}>{$_('cancel')}</button>
 			</nav>
 		</div>
 	</div>

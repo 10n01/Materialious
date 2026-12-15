@@ -10,11 +10,14 @@
 	import { getTrendingYTjs, type TrendingCategory } from '#lib/api/youtubejs/trending';
 	import type { FeedItems } from '#lib/feed';
 	import { onMount } from 'svelte';
+	import { beforeNavigate } from '$app/navigation';
+	import { _ } from '#lib/i18n/index';
+	import { skipHistoryFor } from '#lib/watch';
 
 	const tabs: { id: TrendingCategory; label: string; icon: string }[] = [
-		{ id: 'music', label: 'Âm nhạc', icon: 'music_note' },
-		{ id: 'news', label: 'Tin tức', icon: 'newspaper' },
-		{ id: 'sports', label: 'Thể thao', icon: 'sports_soccer' }
+		{ id: 'music', label: 'tv.trendingMusic', icon: 'music_note' },
+		{ id: 'news', label: 'tv.trendingNews', icon: 'newspaper' },
+		{ id: 'sports', label: 'tv.trendingSports', icon: 'sports_soccer' }
 	];
 
 	let activeTab: TrendingCategory = $state(rememberedTab);
@@ -43,10 +46,19 @@
 	onMount(() => {
 		load(activeTab);
 	});
+
+	// Videos opened from Trending stay out of the watch history.
+	beforeNavigate(({ to }) => {
+		const routeId = to?.route.id ?? '';
+		const videoId = to?.params?.slug;
+		if (videoId && (routeId.endsWith('/tv/[slug]') || routeId.endsWith('/watch/[slug]'))) {
+			skipHistoryFor(videoId);
+		}
+	});
 </script>
 
 <div class="trending-page">
-	<nav class="trending-tabs" aria-label="Trending">
+	<nav class="trending-tabs" aria-label={$_('pages.trending')}>
 		{#each tabs as tab (tab.id)}
 			<button
 				class="trending-tab"
@@ -57,7 +69,7 @@
 				}}
 			>
 				<i>{tab.icon}</i>
-				<span>{tab.label}</span>
+				<span>{$_(tab.label)}</span>
 			</button>
 		{/each}
 	</nav>
@@ -66,7 +78,7 @@
 		<div class="trending-status"><progress class="circle"></progress></div>
 	{:else if status === 'error'}
 		<div class="trending-status">
-			<p>Không tải được danh sách từ YouTube. Bấm OK trên tab để thử lại.</p>
+			<p>{$_('tv.trendingFailed')}</p>
 		</div>
 	{:else}
 		{#key activeTab}

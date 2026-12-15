@@ -175,7 +175,7 @@
 					console.error('Transcript translation failed', error);
 					if (transcriptKey !== key) return;
 					transcriptSentences = [];
-					transcriptError = 'Không dịch được sang tiếng Việt. Bấm OK để xem tiếng Anh';
+					transcriptError = $_('tv.translateFailed');
 					transcriptStatus = 'error';
 					return;
 				}
@@ -634,7 +634,7 @@
 				onkeydown={handleVideoActionKeyDown}
 				onfocus={() => (videoAreaFocus = 'action')}
 				onblur={() => (videoAreaFocus = null)}
-				aria-label="Lùi 10 giây"
+				aria-label={$_('tv.back10')}
 			>
 				<i>fast_rewind</i>
 			</button>
@@ -646,7 +646,7 @@
 				onkeydown={handleVideoActionKeyDown}
 				onfocus={() => (videoAreaFocus = 'action')}
 				onblur={() => (videoAreaFocus = null)}
-				aria-label={videoPaused ? 'Phát' : 'Tạm dừng'}
+				aria-label={videoPaused ? $_('tv.play') : $_('tv.pause')}
 			>
 				<i>{videoPaused ? 'play_arrow' : 'pause'}</i>
 			</button>
@@ -657,7 +657,7 @@
 				onkeydown={handleVideoActionKeyDown}
 				onfocus={() => (videoAreaFocus = 'action')}
 				onblur={() => (videoAreaFocus = null)}
-				aria-label="Tới 10 giây"
+				aria-label={$_('tv.forward10')}
 			>
 				<i>fast_forward</i>
 			</button>
@@ -669,7 +669,7 @@
 				onkeydown={handleVideoActionKeyDown}
 				onfocus={() => (videoAreaFocus = 'action')}
 				onblur={() => (videoAreaFocus = null)}
-				aria-label="Tốc độ phát 1.0 hoặc 0.9"
+				aria-label={$_('tv.speedToggle')}
 			>
 				×{currentSpeed.toFixed(currentSpeed * 10 === Math.round(currentSpeed * 10) ? 1 : 2)}
 			</button>
@@ -681,7 +681,7 @@
 				onkeydown={handleVideoActionKeyDown}
 				onfocus={() => (videoAreaFocus = 'action')}
 				onblur={() => (videoAreaFocus = null)}
-				aria-label="Bật hoặc tắt phụ đề"
+				aria-label={$_('tv.toggleCaptions')}
 			>
 				<i>{$activeCaptionTrack !== null ? 'closed_caption' : 'closed_caption_disabled'}</i>
 			</button>
@@ -758,7 +758,7 @@
 					class="tv-chip"
 					class:active={$activeCaptionTrack !== null}
 					onclick={handleToggleCC}
-					aria-label="Bật hoặc tắt phụ đề"
+					aria-label={$_('tv.toggleCaptions')}
 				>
 					<i>{$activeCaptionTrack !== null ? 'closed_caption' : 'closed_caption_disabled'}</i>
 					<span>CC</span>
@@ -770,14 +770,14 @@
 						class="tv-chip"
 						class:active={listeningVietnamese}
 						onclick={handleToggleAudio}
-						aria-label="Chuyển giữa âm thanh gốc và lồng tiếng Việt"
+						aria-label={$_('tv.audioToggle')}
 					>
 						<i>record_voice_over</i>
-						<span>{listeningVietnamese ? 'Tiếng Việt' : 'Gốc'}</span>
+						<span>{listeningVietnamese ? $_('tv.audioVietnamese') : $_('tv.audioOriginal')}</span>
 					</button>
 				{/if}
 
-				<div class="tv-speed-group" role="group" aria-label="Tốc độ">
+				<div class="tv-speed-group" role="group" aria-label={$_('tv.speed')}>
 					<i>speed</i>
 					{#each speeds as s (s)}
 						<button

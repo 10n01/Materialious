@@ -245,30 +245,40 @@
 		border: none !important;
 		box-shadow: none !important;
 		outline: none !important;
-		border-radius: 0;
+		/* Thumbnail fills the card's top, left and right edges. */
+		padding: 0 0 0.5rem 0 !important;
+		border-radius: 0.9rem !important;
 		transform-origin: center top;
+		transition:
+			background-color 0.15s ease,
+			transform 0.15s ease,
+			box-shadow 0.15s ease !important;
 	}
 
-	.tv-grid .item-select-focused {
-		transform: scale(1.04);
+	/* Focus = the whole card lifts onto a tinted surface. */
+	.tv-grid .item-select.item-select-focused {
+		background: var(--surface-container-highest) !important;
+		box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.35) !important;
+		transform: scale(1.03);
 	}
 
 	.tv-grid :global(.thumbnail),
 	.tv-grid :global(.thumbnail-image),
 	.tv-grid :global(.thumbnail img) {
-		border-radius: 0.75rem;
+		border-radius: 0.9rem;
 	}
 
 	.tv-grid :global(.thumbnail) {
 		display: block;
-		outline: 2px solid transparent;
-		outline-offset: 2px;
-		transition: outline-color 0.15s ease;
+		outline: none !important;
 	}
 
-	.tv-grid .item-select-focused :global(.thumbnail) {
-		outline-color: var(--primary);
-		box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.45);
+	/* Focused: the thumbnail joins the card's tinted body below it. */
+	.tv-grid .item-select-focused :global(.thumbnail),
+	.tv-grid .item-select-focused :global(.thumbnail-image),
+	.tv-grid .item-select-focused :global(.thumbnail img) {
+		border-bottom-left-radius: 0;
+		border-bottom-right-radius: 0;
 	}
 
 	.tv-grid :global(.thumbnail-corner) {
@@ -281,7 +291,7 @@
 	}
 
 	.tv-grid :global(.thumbnail-details) {
-		padding: 0.45rem 0.1rem 0 0.1rem !important;
+		padding: 0.45rem 0.55rem 0 0.55rem !important;
 		line-height: 1.3 !important;
 	}
 
@@ -296,7 +306,7 @@
 	}
 
 	.tv-grid .item-select-focused :global(.bold) {
-		color: var(--primary) !important;
+		color: var(--on-surface) !important;
 	}
 
 	.tv-grid :global(.tv-root .author-details) {

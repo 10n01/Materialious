@@ -3,6 +3,7 @@
 	import { videoLength } from '#lib/numbers';
 	import type { Thumbnail } from '#lib/api/model';
 	import { tick } from 'svelte';
+	import { _ } from '#lib/i18n/index';
 
 	interface UpNextVideo {
 		videoId: string;
@@ -113,7 +114,7 @@
 				</div>
 			</button>
 		{:else}
-			<p class="tv-upnext-empty">Không có video</p>
+			<p class="tv-upnext-empty">{$_('tv.noVideos')}</p>
 		{/each}
 	</div>
 </section>

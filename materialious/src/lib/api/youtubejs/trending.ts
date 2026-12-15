@@ -18,6 +18,9 @@ const NEWS_CHANNEL = 'UCYfdidRxbB8Qhf0Nx7ioOYw';
 // sports uses this week's most popular Vietnamese football videos instead.
 const SPORTS_QUERY = 'bóng đá';
 
+// Videos shown per tab.
+const TAB_LIMIT = 20;
+
 const CACHE_MS = 10 * 60 * 1000;
 const cache = new Map<TrendingCategory, { at: number; items: Video[] }>();
 
@@ -70,8 +73,7 @@ async function getSports(): Promise<Video[]> {
 		prioritize: 'popularity'
 	});
 	const nodes = [...search.results];
-	if (search.has_continuation) {
-		// One more page: about 40 videos in total.
+	if (uniqueVideos(nodes).length < TAB_LIMIT && search.has_continuation) {
 		nodes.push(...(await search.getContinuation()).results);
 	}
 	return uniqueVideos(nodes);
@@ -81,8 +83,9 @@ export async function getTrendingYTjs(category: TrendingCategory): Promise<Video
 	const cached = cache.get(category);
 	if (cached && Date.now() - cached.at < CACHE_MS) return cached.items;
 
-	const items =
+	const all =
 		category === 'music' ? await getMusic() : category === 'news' ? await getNews() : await getSports();
+	const items = all.slice(0, TAB_LIMIT);
 
 	cache.set(category, { at: Date.now(), items });
 	return items;

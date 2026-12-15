@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { findActiveIndex, type TranscriptSentence } from '#lib/player/transcript';
 	import { tick } from 'svelte';
+	import { _ } from '#lib/i18n/index';
 
 	let {
 		sentences,
@@ -183,11 +184,11 @@
 	role="document"
 >
 	{#if status === 'loading' || status === 'idle'}
-		<p class="tv-transcript-status"><i>hourglass_empty</i> Đang tải transcript…</p>
+		<p class="tv-transcript-status"><i>hourglass_empty</i> {$_('tv.transcriptLoading')}</p>
 	{:else if status === 'empty'}
-		<p class="tv-transcript-status"><i>subtitles_off</i> Video này không có transcript</p>
+		<p class="tv-transcript-status"><i>subtitles_off</i> {$_('tv.transcriptNone')}</p>
 	{:else if status === 'error'}
-		<p class="tv-transcript-status"><i>error</i> {errorText || 'Không tải được transcript'}</p>
+		<p class="tv-transcript-status"><i>error</i> {errorText || $_('tv.transcriptFailed')}</p>
 	{:else}
 		{#each paragraphs as paragraph (paragraph.id)}
 			<p class="tv-transcript-paragraph" class:lines={showTimes}>

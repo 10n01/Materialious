@@ -423,5 +423,28 @@
 	"subscribeFailed": "Failed to subscribe",
 	"unsubscribeFailed": "Failed to unsubscribe",
 	"favouriteChannel": "Favourite channel",
-	"unfavouriteChannel": "Unfavourite channel"
+	"unfavouriteChannel": "Unfavourite channel",
+	"tv": {
+		"trendingMusic": "Music",
+		"trendingNews": "News",
+		"trendingSports": "Sports",
+		"trendingFailed": "Couldn't load the list from YouTube. Press OK on a tab to try again.",
+		"holdToDelete": "Hold OK to delete",
+		"removeFromHistory": "Remove from history?",
+		"transcriptLoading": "Loading transcript…",
+		"transcriptNone": "This video has no transcript",
+		"transcriptFailed": "Couldn't load the transcript",
+		"translateFailed": "Couldn't translate into Vietnamese. Press OK to show English",
+		"noVideos": "No videos",
+		"back10": "Back 10 seconds",
+		"forward10": "Forward 10 seconds",
+		"play": "Play",
+		"pause": "Pause",
+		"speedToggle": "Playback speed 1.0 or 0.9",
+		"speed": "Speed",
+		"toggleCaptions": "Turn captions on or off",
+		"audioToggle": "Switch between original audio and Vietnamese dub",
+		"audioVietnamese": "Vietnamese",
+		"audioOriginal": "Original"
+	}
 }
