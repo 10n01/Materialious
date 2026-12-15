@@ -12,21 +12,52 @@
 	import { getNextFocus } from '@bbc/tv-lrud-spatial';
 	import { isItemFiltered } from '#lib/filtering/index';
 
+	type FeedItem = FeedItems[number];
+
 	interface Props {
 		items?: FeedItems;
 		playlistId?: string;
 		classes?: string;
+		// TV only: borderless cards, 4 columns x 2 rows per screen.
+		tvGrid?: boolean;
+		// TV only: holding OK on a card calls this instead of opening it.
+		onItemLongPress?: (item: FeedItem, uniqueItemId: string) => void;
+		// Shown on the focused card when onItemLongPress is set.
+		longPressHint?: string;
 	}
 
-	let { items = [], playlistId = '', classes = 'page right active' }: Props = $props();
+	let {
+		items = [],
+		playlistId = '',
+		classes = 'page right active',
+		tvGrid = false,
+		onItemLongPress,
+		longPressHint
+	}: Props = $props();
+
+	const LONG_PRESS_MS = 700;
 
 	let gridElement: HTMLElement;
 	let focusedItemId: string | undefined = $state(undefined);
+	let longPressTimer: ReturnType<typeof setTimeout> | undefined;
+
+	const useTvGrid = $derived(tvGrid && isAndroidTv());
 
 	function handleKeyDown(event: KeyboardEvent) {
 		if (event.key === 'Enter' && focusedItemId) {
 			event.preventDefault();
-			handleItemSelect(event, focusedItemId);
+			if (!onItemLongPress) {
+				handleItemSelect(event, focusedItemId);
+				return;
+			}
+			// Held OK repeats keydown: only the first one starts the timer.
+			if (event.repeat || longPressTimer) return;
+			const itemId = focusedItemId;
+			longPressTimer = setTimeout(() => {
+				longPressTimer = undefined;
+				const item = items.find((candidate) => extractUniqueId(candidate) === itemId);
+				if (item) onItemLongPress(item, itemId);
+			}, LONG_PRESS_MS);
 			return;
 		}
 
@@ -40,6 +71,14 @@
 			nextFocus.focus();
 			focusedItemId = nextFocus.id;
 		}
+	}
+
+	function handleKeyUp(event: KeyboardEvent) {
+		if (event.key !== 'Enter' || !onItemLongPress || !longPressTimer) return;
+		// Released before the long press fired: a normal press opens the item.
+		clearTimeout(longPressTimer);
+		longPressTimer = undefined;
+		if (focusedItemId) handleItemSelect(event, focusedItemId);
 	}
 
 	function goToItem(uniqueItemId: string) {
@@ -85,7 +124,13 @@
 	});
 </script>
 
-<div onkeydown={handleKeyDown} class={classes} class:item-container={!isMobile() || isAndroidTv()}>
+<div
+	onkeydown={handleKeyDown}
+	onkeyup={handleKeyUp}
+	class={classes}
+	class:item-container={!isMobile() || isAndroidTv()}
+	class:tv-grid={useTvGrid}
+>
 	{#if items.length === 0}
 		<NoResults />
 	{/if}
@@ -97,6 +142,7 @@
 					<ContentColumn>
 						<article
 							onclick={(event) => handleItemSelect(event, uniqueItemId)}
+							onfocus={() => (focusedItemId = uniqueItemId)}
 							id={uniqueItemId}
 							class="no-padding item-select border"
 							class:item-select-focused={(!isMobile() || isAndroidTv()) &&
@@ -114,6 +160,9 @@
 								<PlaylistThumbnail playlist={item} />
 							{:else if item.type === 'hashtag'}
 								<HashtagThumbnail hashtag={item} />
+							{/if}
+							{#if longPressHint && focusedItemId === uniqueItemId}
+								<div class="long-press-hint">{longPressHint}</div>
 							{/if}
 						</article>
 					</ContentColumn>
@@ -145,5 +194,120 @@
 	.grid:focus {
 		outline: none !important;
 		box-shadow: none !important;
+	}
+
+	.long-press-hint {
+		position: absolute;
+		top: 0.35rem;
+		left: 0.35rem;
+		z-index: 4;
+		padding: 0.15rem 0.4rem;
+		border-radius: 0.35rem;
+		background: rgba(0, 0, 0, 0.75);
+		color: white;
+		font-size: 0.55rem;
+		line-height: 1.2;
+		pointer-events: none;
+	}
+
+	/* TV grid: borderless cards, 4 columns x 2 rows filling exactly one screen. */
+	:global(main:has(.tv-grid)) {
+		scroll-snap-type: y mandatory;
+		scroll-padding-top: 8px;
+	}
+
+	.tv-grid.item-container {
+		padding: 0 0.9rem;
+	}
+
+	.tv-grid .grid {
+		row-gap: 0;
+		column-gap: 1rem;
+	}
+
+	/* Each row is half the screen, so scrolling by row always shows two whole rows. */
+	.tv-grid .grid > :global(div) {
+		height: calc((100vh - 16px) / 2);
+		scroll-snap-align: start;
+		display: flex;
+		align-items: center;
+	}
+
+	.tv-grid .item-select {
+		width: 100%;
+		height: auto !important;
+		background: transparent !important;
+		border: none !important;
+		box-shadow: none !important;
+		outline: none !important;
+		border-radius: 0;
+		transform-origin: center top;
+	}
+
+	.tv-grid .item-select-focused {
+		transform: scale(1.04);
+	}
+
+	.tv-grid :global(.thumbnail),
+	.tv-grid :global(.thumbnail-image),
+	.tv-grid :global(.thumbnail img) {
+		border-radius: 0.75rem;
+	}
+
+	.tv-grid :global(.thumbnail) {
+		display: block;
+		outline: 2px solid transparent;
+		outline-offset: 2px;
+		transition: outline-color 0.15s ease;
+	}
+
+	.tv-grid .item-select-focused :global(.thumbnail) {
+		outline-color: var(--primary);
+		box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.45);
+	}
+
+	.tv-grid :global(.thumbnail-corner) {
+		font-size: 0.6rem !important;
+		line-height: 1;
+		padding: 0.15rem 0.3rem;
+		border-radius: 0.35rem;
+		margin: 0.35rem !important;
+		background: rgba(0, 0, 0, 0.75) !important;
+	}
+
+	.tv-grid :global(.thumbnail-details) {
+		padding: 0.45rem 0.1rem 0 0.1rem !important;
+		line-height: 1.3 !important;
+	}
+
+	.tv-grid :global(.thumbnail-details .small-space) {
+		display: none;
+	}
+
+	.tv-grid :global(.tv-root .bold) {
+		font-size: 0.8rem !important;
+		font-weight: 600 !important;
+		line-height: 1.3 !important;
+	}
+
+	.tv-grid .item-select-focused :global(.bold) {
+		color: var(--primary) !important;
+	}
+
+	.tv-grid :global(.tv-root .author-details) {
+		margin-top: 0.2rem !important;
+	}
+
+	.tv-grid :global(.tv-root .author-details a),
+	.tv-grid :global(.tv-root .author-details p),
+	.tv-grid :global(.tv-root .author-details span) {
+		font-size: 0.66rem !important;
+		line-height: 1.35 !important;
+		color: var(--on-surface-variant) !important;
+	}
+
+	.tv-grid :global(.tv-play i) {
+		font-size: 1.4rem !important;
+		padding: 0.55rem 0.6rem !important;
 	}
 </style>

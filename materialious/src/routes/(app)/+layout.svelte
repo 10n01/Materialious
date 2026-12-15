@@ -270,7 +270,12 @@
 				return;
 			}
 			const main = document.getElementById('main-content');
-			main?.querySelector<HTMLElement>('[tabindex], a, input, button')?.focus();
+			// Skip tabindex="-1" wrappers (e.g. the grid) so focus lands on something visible.
+			main
+				?.querySelector<HTMLElement>(
+					'[tabindex]:not([tabindex="-1"]), a:not([tabindex="-1"]), input, button'
+				)
+				?.focus();
 		}
 	}
 </script>
