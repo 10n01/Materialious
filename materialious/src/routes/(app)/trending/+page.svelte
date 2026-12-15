@@ -73,15 +73,17 @@
 		--tv-grid-offset: 2.6rem;
 	}
 
+	/* main has 8px top padding: stick 8px higher and pad by 8px so no row
+	   text shows above the bar while scrolling. */
 	.trending-tabs {
 		position: sticky;
-		top: 0;
+		top: -8px;
 		z-index: 20;
 		display: flex;
 		gap: 0.5rem;
-		height: 2.6rem;
-		margin: 0;
-		padding: 0.3rem 0.9rem;
+		height: calc(2.6rem + 8px);
+		margin: -8px 0 0 0;
+		padding: calc(0.3rem + 8px) 0.9rem 0.3rem 0.9rem;
 		align-items: center;
 		background: var(--surface);
 	}
