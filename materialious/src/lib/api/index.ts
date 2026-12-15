@@ -27,7 +27,12 @@ import type {
 	ChannelContent,
 	VideoWatchHistory
 } from './model';
-import { commentsSetDefaults, searchSetDefaults, useEngineFallback } from './misc';
+import {
+	commentsSetDefaults,
+	searchSetDefaults,
+	useEngineFallback,
+	withYTjsFallback
+} from './misc';
 import { getSearchYTjs } from './youtubejs/search';
 import { isMaterialiousAccountActive, isUnrestrictedPlatform, isYTBackend } from '#lib/backend';
 import { getSearchSuggestionsYTjs } from './youtubejs/searchSuggestions';
@@ -185,7 +190,11 @@ export async function getChannel(
 		return getChannelYTjs(channelId);
 	}
 
-	return getChannelInvidious(channelId, fetchOptions);
+	return withYTjsFallback(
+		(options) => getChannelInvidious(channelId, options),
+		() => getChannelYTjs(channelId),
+		fetchOptions
+	);
 }
 
 export async function getChannelContent(
@@ -199,7 +208,11 @@ export async function getChannelContent(
 		return getChannelContentYTjs(channelId, options);
 	}
 
-	return getChannelContentInvidious(channelId, options, fetchOptions);
+	return withYTjsFallback(
+		(requestOptions) => getChannelContentInvidious(channelId, options, requestOptions),
+		() => getChannelContentYTjs(channelId, options),
+		fetchOptions
+	);
 }
 
 export async function searchChannelContent(
@@ -223,7 +236,11 @@ export async function getSearchSuggestions(
 		return getSearchSuggestionsYTjs(search);
 	}
 
-	return getSearchSuggestionsInvidious(search, fetchOptions);
+	return withYTjsFallback(
+		(options) => getSearchSuggestionsInvidious(search, options),
+		() => getSearchSuggestionsYTjs(search),
+		fetchOptions
+	);
 }
 
 export async function getHashtag(tag: string, page: number = 0): Promise<{ results: Video[] }> {
@@ -244,7 +261,11 @@ export async function getSearch(
 		return getSearchYTjs(search, options);
 	}
 
-	return getSearchInvidious(search, options, fetchOptions);
+	return withYTjsFallback(
+		(requestOptions) => getSearchInvidious(search, options, requestOptions),
+		() => getSearchYTjs(search, options),
+		fetchOptions
+	);
 }
 
 export async function getFeed(
