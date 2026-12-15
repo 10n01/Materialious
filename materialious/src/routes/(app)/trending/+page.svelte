@@ -12,7 +12,7 @@
 <script lang="ts">
 	import ItemsList from '#lib/components/layout/ItemsList.svelte';
 	import { getTrendingYTjs, type TrendingCategory } from '#lib/api/youtubejs/trending';
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { beforeNavigate } from '$app/navigation';
 	import { _ } from '#lib/i18n/index';
 	import { skipHistoryFor } from '#lib/watch';
@@ -61,6 +61,26 @@
 		load(activeTab);
 	});
 
+	// A tab that keeps focus for a second loads by itself, without OK.
+	const FOCUS_LOAD_MS = 1000;
+	let focusTimer: ReturnType<typeof setTimeout> | null = null;
+
+	function cancelFocusLoad() {
+		if (focusTimer) clearTimeout(focusTimer);
+		focusTimer = null;
+	}
+
+	function scheduleFocusLoad(tab: TrendingCategory) {
+		cancelFocusLoad();
+		if (tab === activeTab) return;
+		focusTimer = setTimeout(() => {
+			focusTimer = null;
+			if (tab !== activeTab) load(tab);
+		}, FOCUS_LOAD_MS);
+	}
+
+	onDestroy(cancelFocusLoad);
+
 	// Videos opened from Trending stay out of the watch history.
 	beforeNavigate(({ to }) => {
 		const routeId = to?.route.id ?? '';
@@ -82,8 +102,11 @@
 				class:selected={activeTab === tab.id}
 				aria-pressed={activeTab === tab.id}
 				onclick={() => {
+					cancelFocusLoad();
 					if (activeTab !== tab.id || status === 'error') load(tab.id);
 				}}
+				onfocus={() => scheduleFocusLoad(tab.id)}
+				onblur={cancelFocusLoad}
 			>
 				<i>{tab.icon}</i>
 				<span>{$_(tab.label)}</span>
