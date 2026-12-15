@@ -89,6 +89,10 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 		)
 			return;
 
+		// A Short in the feed opens the Shorts player (reelWatchEndpoint).
+		const onTap = recommended.renderer_context?.command_context?.on_tap;
+		if (onTap?.name === 'reelWatchEndpoint' || onTap?.metadata?.url?.startsWith('/shorts/')) return;
+
 		let lengthSeconds: number = 0;
 		recommended.content_image.overlays.forEach((overlay) => {
 			if (overlay.is(YTNodes.ThumbnailBottomOverlayView)) {

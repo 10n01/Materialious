@@ -2,7 +2,7 @@
 	import Player from '#lib/components/player/Player.svelte';
 	import { letterCase } from '#lib/letterCasing';
 	import Mousetrap from 'mousetrap';
-	import { onDestroy, onMount, tick } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { _ } from '#lib/i18n/index';
 	import {
 		playlistCacheStore,
@@ -10,7 +10,7 @@
 		playerAudioLanguage,
 		playerAudioOptions
 	} from '#lib/store';
-	import { selectAudio, toggleSubtitles } from '#lib/player/index';
+	import { isShortRecommendation, selectAudio, toggleSubtitles } from '#lib/player/index';
 	import { fade } from 'svelte/transition';
 	import { goto } from '$app/navigation';
 	import { resolveWatchPath } from '#lib/paths';
@@ -52,9 +52,12 @@
 	let lastUpdate = 0;
 
 	const hasPlaylist = $derived(!!data.playlistId && data.playlistId in $playlistCacheStore);
-	const recommendedList = $derived(data.video.recommendedVideos ?? []);
+	const recommendedList = $derived(
+		(data.video.recommendedVideos ?? []).filter((video) => !isShortRecommendation(video))
+	);
 	const hasRecommended = $derived(recommendedList.length > 0);
-	const speeds = [0.75, 1.0, 1.25, 1.5, 2.0];
+	// Speed menu, fastest on top.
+	const speeds = [2.0, 1.5, 1.25, 1.0, 0.9];
 
 	// Publish date like the video thumbnails: relative/short date from `published` (seconds,
 	// or an ISO string in recommendations), else Invidious' `publishedText`.
@@ -122,6 +125,120 @@
 		hasPlaylist ? $playlistCacheStore[data.playlistId!].videos : recommendedList
 	);
 	const upNextTitle = $derived(hasPlaylist ? $_('playlistVideos') : $_('recommendedVideos'));
+
+	// Paused in fullscreen: a button bar (previous video, CC, speed) sits above the timeline.
+	let pausedBar: HTMLElement | undefined = $state();
+	let speedButton: HTMLButtonElement | undefined = $state();
+	let speedMenuOpen = $state(false);
+	const showPausedBar = $derived(mode === 'fullscreen' && videoPaused && !showInfo);
+	// A key handled by the bar: its keyup must not reach the Mousetrap bindings.
+	let swallowKeyUp: string | null = null;
+
+	// Videos watched before this one in this TV session, for the "previous video" button.
+	let previousVideoIds: string[] = $state([]);
+	let lastVideoId = untrack(() => data.video.videoId);
+	let goingBack = false;
+
+	$effect(() => {
+		const videoId = data.video.videoId;
+		untrack(() => {
+			if (videoId === lastVideoId) return;
+			if (goingBack) goingBack = false;
+			else previousVideoIds = [...previousVideoIds, lastVideoId];
+			lastVideoId = videoId;
+		});
+	});
+
+	$effect(() => {
+		if (showPausedBar) {
+			untrack(() => {
+				if (playerElement) currentSpeed = playerElement.playbackRate || 1.0;
+			});
+			return;
+		}
+		untrack(() => {
+			speedMenuOpen = false;
+			if (pausedBar?.contains(document.activeElement)) {
+				(document.activeElement as HTMLElement).blur();
+			}
+		});
+	});
+
+	function formatSpeed(speed: number): string {
+		return `${speed}x`;
+	}
+
+	function barButtons(): HTMLButtonElement[] {
+		return Array.from(pausedBar?.querySelectorAll<HTMLButtonElement>('.tv-bar-btn') ?? []);
+	}
+
+	function barHasFocus(): boolean {
+		return !!pausedBar && pausedBar.contains(document.activeElement);
+	}
+
+	function focusPausedBar() {
+		barButtons()[0]?.focus();
+	}
+
+	function leavePausedBar() {
+		speedMenuOpen = false;
+		(document.activeElement as HTMLElement | null)?.blur();
+	}
+
+	function playPreviousVideo() {
+		const videoId = previousVideoIds.at(-1);
+		if (!videoId) return;
+		previousVideoIds = previousVideoIds.slice(0, -1);
+		goingBack = true;
+		goto(resolveWatchPath(videoId), { replace: true });
+	}
+
+	function openSpeedMenu() {
+		if (playerElement) currentSpeed = playerElement.playbackRate || 1.0;
+		speedMenuOpen = true;
+		tick().then(() => {
+			const options = Array.from(
+				pausedBar?.querySelectorAll<HTMLButtonElement>('.tv-speed-option') ?? []
+			);
+			(options.find((option) => option.classList.contains('selected')) ?? options[0])?.focus();
+		});
+	}
+
+	function closeSpeedMenu() {
+		speedMenuOpen = false;
+		tick().then(() => speedButton?.focus());
+	}
+
+	function chooseSpeed(speed: number) {
+		setSpeed(speed);
+		closeSpeedMenu();
+	}
+
+	function handlePausedBarKeyDown(event: KeyboardEvent) {
+		const key = event.key;
+		if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter'].includes(key)) return;
+		event.stopPropagation();
+		swallowKeyUp = key;
+		if (key === 'Enter') return; // The focused button handles it as a click.
+		event.preventDefault();
+
+		if (speedMenuOpen) {
+			const options = Array.from(
+				pausedBar?.querySelectorAll<HTMLButtonElement>('.tv-speed-option') ?? []
+			);
+			const index = options.indexOf(document.activeElement as HTMLButtonElement);
+			if (key === 'ArrowUp') options[Math.max(index - 1, 0)]?.focus();
+			else if (key === 'ArrowDown') options[Math.min(index + 1, options.length - 1)]?.focus();
+			else closeSpeedMenu();
+			return;
+		}
+
+		const buttons = barButtons();
+		const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+		if (key === 'ArrowLeft') buttons[Math.max(index - 1, 0)]?.focus();
+		else if (key === 'ArrowRight') buttons[Math.min(index + 1, buttons.length - 1)]?.focus();
+		else if (key === 'ArrowDown') leavePausedBar();
+	}
 
 	// The transcript follows the language being heard (original or an auto-dub).
 	async function ensureTranscript(
@@ -222,6 +339,14 @@
 	}
 
 	function handleBack(): boolean {
+		if (speedMenuOpen) {
+			closeSpeedMenu();
+			return true;
+		}
+		if (barHasFocus()) {
+			leavePausedBar();
+			return true;
+		}
 		if (showInfo) {
 			closeInfo();
 			return true;
@@ -392,7 +517,9 @@
 		if (playerElement) currentSpeed = playerElement.playbackRate || 1.0;
 
 		tick().then(() => {
-			const focusTarget = infoPanel?.querySelector<HTMLElement>('.tv-chip');
+			const focusTarget =
+				infoPanel?.querySelector<HTMLElement>('.rec-card') ??
+				infoPanel?.querySelector<HTMLElement>('.tv-chip');
 			if (focusTarget) {
 				focusTarget.focus();
 				focusTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -411,11 +538,6 @@
 			playerElement.playbackRate = speed;
 			currentSpeed = speed;
 		}
-		resetAutoHideTimer();
-	}
-
-	function handleToggleCC() {
-		toggleSubtitles();
 		resetAutoHideTimer();
 	}
 
@@ -468,7 +590,8 @@
 	function stopSeeking() {
 		if (mode === 'panels' && !isSeeking) return true;
 		isSeeking = false;
-		showControls = false;
+		// Paused: the timeline and its button bar stay up after a seek.
+		showControls = !!playerElement?.paused;
 		userManualSeeking = false;
 
 		if (seekRaf !== null) {
@@ -527,6 +650,15 @@
 
 		const removeBackHandler = pushBackHandler(handleBack);
 
+		// Runs before Mousetrap (document, bubbling) so a bar key's keyup is dropped.
+		const onKeyUpCapture = (event: KeyboardEvent) => {
+			if (swallowKeyUp && event.key === swallowKeyUp) {
+				swallowKeyUp = null;
+				event.stopPropagation();
+			}
+		};
+		window.addEventListener('keyup', onKeyUpCapture, true);
+
 		Mousetrap.bind(
 			'down',
 			() => {
@@ -541,6 +673,10 @@
 			'up',
 			() => {
 				if (inPanels()) return true;
+				if (showPausedBar && !barHasFocus()) {
+					focusPausedBar();
+					return false;
+				}
 				if (!showInfo) {
 					openInfo();
 					return false;
@@ -584,7 +720,10 @@
 			'keyup'
 		);
 
-		return removeBackHandler;
+		return () => {
+			window.removeEventListener('keyup', onKeyUpCapture, true);
+			removeBackHandler();
+		};
 	});
 
 	onDestroy(() => {
@@ -592,6 +731,74 @@
 		Mousetrap.unbind(['up', 'down', 'left', 'right', 'enter', 'esc']);
 	});
 </script>
+
+{#snippet pausedBarSnippet()}
+	{#if showPausedBar}
+		<div
+			class="tv-bar"
+			role="toolbar"
+			tabindex="-1"
+			bind:this={pausedBar}
+			onkeydown={handlePausedBarKeyDown}
+		>
+			{#if previousVideoIds.length > 0}
+				<button
+					type="button"
+					class="tv-bar-btn"
+					onclick={playPreviousVideo}
+					aria-label={$_('tv.previousVideo')}
+				>
+					<i>skip_previous</i>
+					<span>{$_('tv.previousVideo')}</span>
+				</button>
+			{/if}
+			<button
+				type="button"
+				class="tv-bar-btn"
+				class:active={$activeCaptionTrack !== null}
+				onclick={() => toggleSubtitles()}
+				aria-label={$_('tv.toggleCaptions')}
+			>
+				<i>{$activeCaptionTrack !== null ? 'closed_caption' : 'closed_caption_disabled'}</i>
+				<span>CC</span>
+			</button>
+			<div class="tv-speed-wrap">
+				{#if speedMenuOpen}
+					<div class="tv-speed-menu" role="menu" aria-label={$_('tv.speed')}>
+						<div class="tv-speed-menu-title"><i>speed</i>{$_('tv.speed')}</div>
+						{#each speeds as speed (speed)}
+							{@const selected = Math.abs(currentSpeed - speed) < 0.01}
+							<button
+								type="button"
+								class="tv-speed-option"
+								class:selected
+								role="menuitemradio"
+								aria-checked={selected}
+								onclick={() => chooseSpeed(speed)}
+							>
+								<i>{selected ? 'check' : ''}</i>
+								<span>{formatSpeed(speed)}</span>
+							</button>
+						{/each}
+					</div>
+				{/if}
+				<button
+					type="button"
+					class="tv-bar-btn"
+					class:active={Math.abs(currentSpeed - 1) >= 0.01}
+					bind:this={speedButton}
+					onclick={openSpeedMenu}
+					aria-haspopup="menu"
+					aria-expanded={speedMenuOpen}
+					aria-label={$_('tv.speed')}
+				>
+					<i>speed</i>
+					<span>{formatSpeed(currentSpeed)}</span>
+				</button>
+			</div>
+		</div>
+	{/if}
+{/snippet}
 
 <div class="tv-stage" class:panels={mode === 'panels'}>
 	{#key data.video.videoId}
@@ -602,6 +809,7 @@
 			isEmbed={true}
 			{data}
 			showControls={mode === 'fullscreen' && showControls}
+			tvActions={pausedBarSnippet}
 		/>
 	{/key}
 </div>
@@ -753,16 +961,6 @@
 			</div>
 
 			<div class="tv-actions-row">
-				<button
-					type="button"
-					class="tv-chip"
-					class:active={$activeCaptionTrack !== null}
-					onclick={handleToggleCC}
-					aria-label={$_('tv.toggleCaptions')}
-				>
-					<i>{$activeCaptionTrack !== null ? 'closed_caption' : 'closed_caption_disabled'}</i>
-					<span>CC</span>
-				</button>
 
 				{#if hasVietnameseDub}
 					<button
@@ -777,19 +975,6 @@
 					</button>
 				{/if}
 
-				<div class="tv-speed-group" role="group" aria-label={$_('tv.speed')}>
-					<i>speed</i>
-					{#each speeds as s (s)}
-						<button
-							type="button"
-							class="tv-chip tv-speed-chip"
-							class:active={Math.abs(currentSpeed - s) < 0.05}
-							onclick={() => setSpeed(s)}
-						>
-							{s}x
-						</button>
-					{/each}
-				</div>
 
 				<button
 					type="button"
@@ -1193,24 +1378,145 @@
 		border-color: #fff;
 	}
 
-	.tv-speed-group {
+
+	/* Fullscreen: the clock row (with the paused button bar) sits above the timeline. */
+	.tv-stage:not(.panels) :global(#player-controls) {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+		padding: 0 1.25rem 1.25rem 1.25rem;
+	}
+
+	.tv-stage:not(.panels) :global(#player-controls > nav) {
+		order: -1;
+		align-items: flex-end;
+		margin: 0;
+	}
+
+	.tv-bar {
+		display: flex;
+		align-items: flex-end;
+		gap: 0.6rem;
+		outline: none;
+	}
+
+	.tv-bar-btn {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.1rem;
-		padding: 0 0.15rem 0 0.5rem;
+		gap: 0.45rem;
+		height: 2.5rem;
+		min-height: 0;
+		block-size: 2.5rem;
+		min-block-size: 0;
+		min-width: 0;
+		min-inline-size: 0;
+		margin: 0;
+		padding: 0 1rem;
+		border: 2px solid transparent;
 		border-radius: 999px;
-		background: rgba(255, 255, 255, 0.06);
+		background: rgba(20, 20, 24, 0.78);
+		color: #fff;
+		font-size: 0.95rem;
+		font-weight: 600;
+		line-height: 1;
+		text-transform: none;
+		box-shadow: none;
+		transition:
+			background-color 0.15s ease,
+			border-color 0.15s ease,
+			transform 0.15s ease;
 	}
 
-	.tv-speed-group > i {
-		font-size: 1rem;
+	.tv-bar-btn i {
+		font-size: 1.35rem;
+		inline-size: 1.35rem;
+		block-size: 1.35rem;
+	}
+
+	.tv-bar-btn.active {
+		color: var(--primary);
+	}
+
+	.tv-bar-btn:focus {
+		outline: none;
+		background: #fff;
+		color: #111;
+		transform: scale(1.06);
+	}
+
+	.tv-speed-wrap {
+		position: relative;
+	}
+
+	/* Vertical speed list that opens upwards from the speed button. */
+	.tv-speed-menu {
+		position: absolute;
+		left: 0;
+		bottom: calc(100% + 0.6rem);
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+		min-width: 9rem;
+		padding: 0.5rem;
+		border-radius: 1rem;
+		background: rgba(20, 20, 24, 0.92);
+		box-shadow: 0 0.75rem 2rem rgba(0, 0, 0, 0.5);
+	}
+
+	.tv-speed-menu-title {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0.25rem 0.6rem 0.4rem 0.6rem;
 		color: rgba(255, 255, 255, 0.6);
-		margin-right: 0.15rem;
+		font-size: 0.8rem;
+		font-weight: 600;
 	}
 
-	.tv-speed-chip {
-		padding: 0 0.45rem;
+	.tv-speed-menu-title i {
+		font-size: 1.1rem;
+	}
+
+	.tv-speed-option {
+		display: flex;
+		align-items: center;
+		justify-content: flex-start;
+		gap: 0.5rem;
+		width: 100%;
+		height: 2.3rem;
+		min-height: 0;
+		block-size: 2.3rem;
+		min-block-size: 0;
+		margin: 0;
+		padding: 0 0.75rem;
+		border: none;
+		border-radius: 0.6rem;
 		background: transparent;
+		color: #fff;
+		font-size: 1rem;
+		font-weight: 600;
+		text-transform: none;
+		box-shadow: none;
+	}
+
+	.tv-speed-option i {
+		width: 1.2rem;
+		font-size: 1.2rem;
+		color: var(--primary);
+	}
+
+	.tv-speed-option.selected {
+		color: var(--primary);
+	}
+
+	.tv-speed-option:focus {
+		outline: none;
+		background: #fff;
+		color: #111;
+	}
+
+	.tv-speed-option:focus i {
+		color: #111;
 	}
 
 	.tv-close-btn {

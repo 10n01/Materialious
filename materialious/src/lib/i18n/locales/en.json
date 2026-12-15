@@ -442,6 +442,7 @@
 		"pause": "Pause",
 		"speedToggle": "Playback speed 1.0 or 0.9",
 		"speed": "Speed",
+		"previousVideo": "Previous video",
 		"toggleCaptions": "Turn captions on or off",
 		"audioToggle": "Switch between original audio and Vietnamese dub",
 		"audioVietnamese": "Vietnamese",

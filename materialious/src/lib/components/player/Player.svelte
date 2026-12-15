@@ -15,6 +15,7 @@
 	import { get } from 'svelte/store';
 	import { Slider } from 'melt/builders';
 	import type { VideoPlay } from '#lib/api/model';
+	import type { Snippet } from 'svelte';
 	import {
 		playerAlwaysLoopStore,
 		playerAndroidLockOrientation,
@@ -76,6 +77,8 @@
 		playerElement?: HTMLMediaElement | undefined;
 		showControls?: boolean;
 		playerIsPip?: boolean;
+		/** TV: buttons shown left of the clock, above the timeline. */
+		tvActions?: Snippet;
 	}
 
 	let {
@@ -85,7 +88,8 @@
 		playerElement = $bindable(undefined),
 		currentTime = $bindable(0),
 		userManualSeeking = $bindable(false),
-		showControls = false
+		showControls = false,
+		tvActions
 	}: Props = $props();
 
 	let segments: Segment[] = $state([]);
@@ -965,6 +969,8 @@
 						</div>
 					{/if}
 				</nav>
+			{:else if tvActions}
+				{@render tvActions()}
 			{/if}
 
 			<div class="max"></div>

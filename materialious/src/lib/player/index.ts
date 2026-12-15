@@ -25,6 +25,13 @@ export const playbackRates = [
 ];
 export const playerDoubleTapSeek = 10.0;
 
+/** Shorts don't belong in recommendations, even while watching a Short. */
+export function isShortRecommendation(video: { type?: string; lengthSeconds?: number }): boolean {
+	if (video.type === 'shortVideo') return true;
+	const length = video.lengthSeconds ?? 0;
+	return length > 0 && length <= 60;
+}
+
 export function goToPreviousVideo(playlistId: string | null) {
 	const previousVideos = get(playerPlaylistHistory);
 	if (previousVideos.length > 1) {
@@ -38,7 +45,9 @@ export function goToPreviousVideo(playlistId: string | null) {
 export async function goToNextVideo(video: VideoPlay, playlistId: string | null) {
 	if (!playlistId) {
 		if (get(playerAutoplayNextByDefaultStore)) {
-			const nextVideo = video.recommendedVideos.find((v) => !isItemFiltered(v));
+			const nextVideo = video.recommendedVideos.find(
+				(v) => !isItemFiltered(v) && !isShortRecommendation(v)
+			);
 			if (nextVideo) {
 				goto(resolveWatchPath(nextVideo.videoId), {
 					replace: isAndroidTv()
