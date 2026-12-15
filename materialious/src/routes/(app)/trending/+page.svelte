@@ -16,6 +16,7 @@
 	import { beforeNavigate } from '$app/navigation';
 	import { _ } from '#lib/i18n/index';
 	import { skipHistoryFor } from '#lib/watch';
+	import { captionsOffVideoIds } from '#lib/player/captions';
 
 	const tabs: { id: TrendingCategory; label: string; icon: string }[] = [
 		{ id: 'news', label: 'tv.trendingNews', icon: 'newspaper' },
@@ -66,6 +67,8 @@
 		const videoId = to?.params?.slug;
 		if (videoId && (routeId.endsWith('/tv/[slug]') || routeId.endsWith('/watch/[slug]'))) {
 			skipHistoryFor(videoId);
+			// Songs play without subtitles.
+			if (activeTab === 'music' || activeTab === 'karaoke') captionsOffVideoIds.add(videoId);
 			openedVideo = true;
 		}
 	});

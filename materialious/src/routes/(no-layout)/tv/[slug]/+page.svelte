@@ -133,11 +133,18 @@
 	);
 	const upNextTitle = $derived(hasPlaylist ? $_('playlistVideos') : $_('recommendedVideos'));
 
-	// Paused in fullscreen: a button bar (previous video, CC, speed) sits above the timeline.
+	// In fullscreen a button bar (previous video, CC, speed) sits above the timeline:
+	// always while paused, and while playing after Up until it is left.
 	let pausedBar: HTMLElement | undefined = $state();
+	let ccButton: HTMLButtonElement | undefined = $state();
 	let speedButton: HTMLButtonElement | undefined = $state();
 	let speedMenuOpen = $state(false);
-	const showPausedBar = $derived(mode === 'fullscreen' && videoPaused && !showInfo);
+	let barWhilePlaying = $state(false);
+	let barIdleTimer: ReturnType<typeof setTimeout> | null = null;
+	const BAR_IDLE_MS = 8000;
+	const showPausedBar = $derived(
+		mode === 'fullscreen' && !showInfo && (videoPaused || barWhilePlaying)
+	);
 	// A key handled by the bar: its keyup must not reach the Mousetrap bindings.
 	let swallowKeyUp: string | null = null;
 
@@ -169,6 +176,7 @@
 		}
 		untrack(() => {
 			speedMenuOpen = false;
+			barWhilePlaying = false;
 			if (pausedBar?.contains(document.activeElement)) {
 				(document.activeElement as HTMLElement).blur();
 			}
@@ -191,9 +199,37 @@
 		barButtons()[0]?.focus();
 	}
 
+	/** Up in fullscreen: paused, the first button on the left; playing, CC. */
+	function enterBarFromUp() {
+		if (videoPaused) {
+			focusPausedBar();
+			return;
+		}
+		barWhilePlaying = true;
+		showControls = true;
+		restartBarIdleTimer();
+		tick().then(() => (ccButton ?? barButtons()[0])?.focus());
+	}
+
+	// While playing, the bar goes away after a while without a key.
+	function restartBarIdleTimer() {
+		if (barIdleTimer) clearTimeout(barIdleTimer);
+		barIdleTimer = null;
+		if (!barWhilePlaying) return;
+		barIdleTimer = setTimeout(() => {
+			if (barWhilePlaying && !videoPaused) leavePausedBar();
+		}, BAR_IDLE_MS);
+	}
+
 	function leavePausedBar() {
 		speedMenuOpen = false;
 		(document.activeElement as HTMLElement | null)?.blur();
+		if (barWhilePlaying) {
+			barWhilePlaying = false;
+			if (barIdleTimer) clearTimeout(barIdleTimer);
+			barIdleTimer = null;
+			if (!videoPaused) showControls = false;
+		}
 	}
 
 	function playPreviousVideo() {
@@ -229,6 +265,7 @@
 		if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter'].includes(key)) return;
 		event.stopPropagation();
 		swallowKeyUp = key;
+		restartBarIdleTimer();
 		if (key === 'Enter') return; // The focused button handles it as a click.
 		event.preventDefault();
 
@@ -669,6 +706,18 @@
 		};
 		window.addEventListener('keyup', onKeyUpCapture, true);
 
+		// Up in fullscreen goes to the button bar. Handled on keydown so WebView's own
+		// D-pad navigation doesn't pick a bar button first.
+		const onKeyDownCapture = (event: KeyboardEvent) => {
+			if (event.key !== 'ArrowUp' || event.repeat) return;
+			if (mode !== 'fullscreen' || showInfo || isSeeking || barHasFocus()) return;
+			event.preventDefault();
+			event.stopPropagation();
+			swallowKeyUp = 'ArrowUp';
+			enterBarFromUp();
+		};
+		window.addEventListener('keydown', onKeyDownCapture, true);
+
 		Mousetrap.bind(
 			'down',
 			() => {
@@ -734,12 +783,14 @@
 
 		return () => {
 			window.removeEventListener('keyup', onKeyUpCapture, true);
+			window.removeEventListener('keydown', onKeyDownCapture, true);
 			removeBackHandler();
 		};
 	});
 
 	onDestroy(() => {
 		if (autoHideTimer) clearTimeout(autoHideTimer);
+		if (barIdleTimer) clearTimeout(barIdleTimer);
 		Mousetrap.unbind(['up', 'down', 'left', 'right', 'enter', 'esc']);
 	});
 </script>
@@ -767,6 +818,7 @@
 				type="button"
 				class="tv-bar-btn icon-only"
 				class:active={$activeCaptionTrack !== null}
+				bind:this={ccButton}
 				onclick={() => toggleSubtitles()}
 				aria-label={$_('tv.toggleCaptions')}
 			>

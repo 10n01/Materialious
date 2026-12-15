@@ -22,6 +22,9 @@ function preferredLanguageCode(preferred: string | undefined | null): string | u
  * 2. A manual track, preferring the spoken language, then English.
  * 3. English (auto-generated), then any auto-generated track, then the first track.
  */
+/** Videos that start with subtitles off even when they are on by default (music, karaoke). */
+export const captionsOffVideoIds = new Set<string>();
+
 export function pickDefaultCaption(
 	captions: Captions[],
 	preferred: string | undefined | null

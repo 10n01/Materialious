@@ -66,7 +66,7 @@
 <script lang="ts">
 	import type { VideoPlay } from '#lib/api/model';
 	import { onDestroy, onMount } from 'svelte';
-	import { getCaptionUrl } from '#lib/player/captions';
+	import { captionsOffVideoIds, getCaptionUrl } from '#lib/player/captions';
 	import { subtitleSettings, playerCCByDefault } from '#lib/store';
 	import 'media-captions/styles/captions.css';
 
@@ -104,7 +104,7 @@
 
 		// Turn subtitles on at load when enabled by default. If the preferred language
 		// is missing, fall back to a manual track, then English (auto-generated).
-		if (hasTracks && get(playerCCByDefault)) {
+		if (hasTracks && get(playerCCByDefault) && !captionsOffVideoIds.has(video.videoId)) {
 			await selectTextTrack('');
 		}
 	});
