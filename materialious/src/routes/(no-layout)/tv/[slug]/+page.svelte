@@ -756,23 +756,21 @@
 			{#if previousVideoIds.length > 0}
 				<button
 					type="button"
-					class="tv-bar-btn"
+					class="tv-bar-btn icon-only"
 					onclick={playPreviousVideo}
 					aria-label={$_('tv.previousVideo')}
 				>
 					<i>skip_previous</i>
-					<span>{$_('tv.previousVideo')}</span>
 				</button>
 			{/if}
 			<button
 				type="button"
-				class="tv-bar-btn"
+				class="tv-bar-btn icon-only"
 				class:active={$activeCaptionTrack !== null}
 				onclick={() => toggleSubtitles()}
 				aria-label={$_('tv.toggleCaptions')}
 			>
 				<i>{$activeCaptionTrack !== null ? 'closed_caption' : 'closed_caption_disabled'}</i>
-				<span>CC</span>
 			</button>
 			<div class="tv-speed-wrap">
 				{#if speedMenuOpen}
@@ -1408,27 +1406,27 @@
 	.tv-bar {
 		display: flex;
 		align-items: flex-end;
-		gap: 0.6rem;
+		gap: 0.4rem;
 		outline: none;
 	}
 
 	.tv-bar-btn {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.45rem;
-		height: 2.5rem;
+		gap: 0.3rem;
+		height: 2rem;
 		min-height: 0;
-		block-size: 2.5rem;
+		block-size: 2rem;
 		min-block-size: 0;
 		min-width: 0;
 		min-inline-size: 0;
 		margin: 0;
-		padding: 0 1rem;
+		padding: 0 0.75rem;
 		border: 2px solid transparent;
 		border-radius: 999px;
 		background: rgba(20, 20, 24, 0.78);
 		color: #fff;
-		font-size: 0.95rem;
+		font-size: 0.8rem;
 		font-weight: 600;
 		line-height: 1;
 		text-transform: none;
@@ -1440,9 +1438,17 @@
 	}
 
 	.tv-bar-btn i {
-		font-size: 1.35rem;
-		inline-size: 1.35rem;
-		block-size: 1.35rem;
+		font-size: 1.15rem;
+		inline-size: 1.15rem;
+		block-size: 1.15rem;
+	}
+
+	/* Round, icon-only buttons (previous video, captions). */
+	.tv-bar-btn.icon-only {
+		width: 2rem;
+		inline-size: 2rem;
+		padding: 0;
+		justify-content: center;
 	}
 
 	.tv-bar-btn.active {
@@ -1464,7 +1470,7 @@
 	.tv-speed-menu {
 		position: absolute;
 		left: 0;
-		bottom: calc(100% + 0.6rem);
+		bottom: calc(100% + 0.5rem);
 		display: flex;
 		flex-direction: column;
 		gap: 0.15rem;
