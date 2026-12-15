@@ -54,8 +54,10 @@ const FINANCE_OUTLETS = [
 const FINANCE_TOPIC =
 	/\b(stocks?|markets?|wall street|fed|federal reserve|powell|interest rates?|rate (cut|hike)s?|inflation|cpi|recession|economy|economic|gdp|jobs report|earnings|dow|s&p|nasdaq|bonds?|yields?|treasur(y|ies)|dollar|currenc(y|ies)|oil|gold|silver|bitcoin|crypto|banks?|banking|investors?|investing|ipo|bull|bear|rally|sell-?off|crash|bubble|tariffs?|trade war|nvidia|tesla|apple|microsoft|amazon|valuation|hedge fund|private credit|debt|mortgage)\b/i;
 
-// Karaoke: the most played Vietnamese karaoke videos of any age, from several
-// searches merged ("karaoke 6 số" mostly returns lottery streams).
+// Karaoke: Vietnamese karaoke videos of any age that are popular now. YouTube shares
+// no views-per-month or search-volume figure; its default search order is the
+// closest: it puts what people watch and pick now first, old or new. Several
+// searches are merged ("karaoke 6 số" mostly returns lottery streams).
 const KARAOKE_QUERIES = [
 	'karaoke beat chuẩn',
 	'karaoke',
@@ -312,8 +314,14 @@ async function getKaraoke(): Promise<Video[]> {
 	const pages = await Promise.all(
 		KARAOKE_QUERIES.map((query) =>
 			innertube
-				.search(query, { type: 'video', prioritize: 'popularity' })
-				.then((search) => uniqueVideos(search.results))
+				.search(query, { type: 'video' })
+				.then(async (search) => {
+					const nodes = [...search.results];
+					if (search.has_continuation) {
+						nodes.push(...(await search.getContinuation()).results);
+					}
+					return uniqueVideos(nodes);
+				})
 				.catch((error) => {
 					console.warn('[Materialious] Trending karaoke search failed', query, error);
 					return [] as Video[];
@@ -321,17 +329,28 @@ async function getKaraoke(): Promise<Video[]> {
 		)
 	);
 
+	// Ranked by place in each search: near the top of several searches ranks highest.
+	const score = new Map<string, number>();
+	const byId = new Map<string, Video>();
+	for (const page of pages) {
+		page.forEach((video, index) => {
+			score.set(video.videoId, (score.get(video.videoId) ?? 0) + 1 / (index + 5));
+			byId.set(video.videoId, video);
+		});
+	}
+	const ranked = [...byId.values()].sort(
+		(a, b) => (score.get(b.videoId) ?? 0) - (score.get(a.videoId) ?? 0)
+	);
+
 	const videos: Video[] = [];
-	const seen = new Set<string>();
 	const perChannel = new Map<string, number>();
-	const byViews = pages.flat().sort((a, b) => (b.viewCount ?? 0) - (a.viewCount ?? 0));
-	for (const video of byViews) {
-		if (seen.has(video.videoId)) continue;
-		seen.add(video.videoId);
+	for (const video of ranked) {
 		// A sung-along song: Vietnamese title, normal song length, no kids' or school songs.
 		if (
 			!/karaoke/i.test(video.title) ||
 			!VIETNAMESE_LETTERS.test(video.title) ||
+			// A sing-along track, not a vlog or a foreign song that mentions karaoke.
+			!/tone|beat|song ca|nhạc sống/i.test(video.title) ||
 			/#shorts|thiếu nhi|lớp \d/i.test(video.title) ||
 			video.lengthSeconds < 90 ||
 			video.lengthSeconds > 900
