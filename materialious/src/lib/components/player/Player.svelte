@@ -129,6 +129,22 @@
 	let playerIsBuffering = $state(false);
 	let playerVolume = $state($playerPreferredVolumeStore);
 	let playerVideoEndTimePretty: string = $state('');
+
+	// TV: the corner chip is a wall clock (the end time meant little there). Updated
+	// on a timer because timeupdate stops while paused.
+	$effect(() => {
+		if (!isAndroidTv()) return;
+		const updateClock = () => {
+			playerVideoEndTimePretty = new Date().toLocaleTimeString([], {
+				hour: '2-digit',
+				minute: '2-digit',
+				hour12: true
+			});
+		};
+		updateClock();
+		const clockTimer = setInterval(updateClock, 10000);
+		return () => clearInterval(clockTimer);
+	});
 	let playerIsFullscreen = $state(false);
 	let playerInitalInteract = $state(true);
 
@@ -755,6 +771,9 @@
 			if (playerMaxKnownTime === 0 || currentTime > playerMaxKnownTime) {
 				playerMaxKnownTime = Number(playerElement.currentTime);
 			}
+
+			// TV shows the current time instead (see the clock effect below).
+			if (isAndroidTv()) return;
 
 			const remainingTime = playerMaxKnownTime - playerElement.currentTime;
 			const videoEnds = new Date(Date.now() + remainingTime * 1000);

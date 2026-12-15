@@ -1466,60 +1466,68 @@
 		position: relative;
 	}
 
-	/* Vertical speed list that opens upwards from the speed button. */
+	/* Vertical speed list that opens upwards from the speed button, about as wide as it. */
 	.tv-speed-menu {
 		position: absolute;
 		left: 0;
-		bottom: calc(100% + 0.5rem);
+		bottom: calc(100% + 0.4rem);
 		display: flex;
 		flex-direction: column;
-		gap: 0.15rem;
-		min-width: 9rem;
-		padding: 0.5rem;
-		border-radius: 1rem;
-		background: rgba(20, 20, 24, 0.92);
-		box-shadow: 0 0.75rem 2rem rgba(0, 0, 0, 0.5);
+		gap: 0.1rem;
+		width: max-content;
+		min-width: 5.5rem;
+		padding: 0.3rem;
+		border-radius: 0.75rem;
+		background: rgba(20, 20, 24, 0.9);
+		box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.45);
 	}
 
 	.tv-speed-menu-title {
 		display: flex;
 		align-items: center;
-		gap: 0.4rem;
-		padding: 0.25rem 0.6rem 0.4rem 0.6rem;
+		gap: 0.3rem;
+		padding: 0.15rem 0.45rem 0.25rem 0.45rem;
 		color: rgba(255, 255, 255, 0.6);
-		font-size: 0.8rem;
+		font-size: 0.65rem;
 		font-weight: 600;
 	}
 
 	.tv-speed-menu-title i {
-		font-size: 1.1rem;
+		font-size: 0.85rem;
+		inline-size: 0.85rem;
+		block-size: 0.85rem;
 	}
 
 	.tv-speed-option {
+		box-sizing: border-box;
 		display: flex;
 		align-items: center;
 		justify-content: flex-start;
-		gap: 0.5rem;
+		gap: 0.3rem;
 		width: 100%;
-		height: 2.3rem;
+		height: 1.7rem;
 		min-height: 0;
-		block-size: 2.3rem;
+		block-size: 1.7rem;
 		min-block-size: 0;
+		min-width: 0;
+		min-inline-size: 0;
 		margin: 0;
-		padding: 0 0.75rem;
+		padding: 0 0.5rem 0 0.4rem;
 		border: none;
-		border-radius: 0.6rem;
+		border-radius: 0.45rem;
 		background: transparent;
 		color: #fff;
-		font-size: 1rem;
+		font-size: 0.8rem;
 		font-weight: 600;
 		text-transform: none;
 		box-shadow: none;
 	}
 
 	.tv-speed-option i {
-		width: 1.2rem;
-		font-size: 1.2rem;
+		width: 0.95rem;
+		inline-size: 0.95rem;
+		block-size: 0.95rem;
+		font-size: 0.95rem;
 		color: var(--primary);
 	}
 
