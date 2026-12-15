@@ -11,17 +11,48 @@ export type TrendingCategory = 'news' | 'music' | 'sports' | 'finance';
 // "100 video nhạc hàng đầu tại Việt Nam": YouTube Charts' weekly playlist.
 const MUSIC_CHART_VN = 'PL4fGSI1pDJn4FPCRZtojwqQro5GPY6cuV';
 
-// YouTube's News destination channel; its home tab follows the client's
-// region (Settings > region), e.g. Vietnamese news for VN.
-const NEWS_CHANNEL = 'UCYfdidRxbB8Qhf0Nx7ioOYw';
+// News: this week's most viewed videos from major Vietnamese news outlets.
+// (YouTube's News channel was mostly weather bulletins.) Searching an outlet's
+// name for this week, by popularity, returns that outlet's own top videos.
+const NEWS_OUTLETS = [
+	'VTV24',
+	'VTC NEWS',
+	'Báo Tuổi Trẻ',
+	'Báo Thanh Niên',
+	'Tiền Phong TV',
+	'ANTV - Truyền hình Công an Nhân dân',
+	'HTV Tin Tức',
+	'Báo Nhân Dân',
+	'Báo Dân trí',
+	'Báo Lao Động'
+];
+const PER_OUTLET = 2;
+// Weather, world news and livestreams are left out: the tab is about Vietnam.
+const NEWS_SKIP_TITLE =
+	/thời tiết|không khí lạnh|rét đậm|rét hại|mưa lớn|bão số|dự báo|thế giới|quốc tế|\bnga\b|ukraine|israel|iran|trung đông|\bmỹ\b|trump|putin|trực tiếp|#shorts/i;
 
 // The Sports destination channel is global (mostly Latin American), so
 // sports uses this week's most popular Vietnamese football videos instead.
 const SPORTS_QUERY = 'bóng đá';
 
-// Finance comes from global (US, English) YouTube, not the user's region.
-const FINANCE_QUERY = 'financial news';
-const FINANCE_PER_CHANNEL = 2;
+// Finance: this week's top global market news, from global (US, English)
+// YouTube rather than the user's region. These outlets also post politics and
+// features, so only market topics are kept.
+const FINANCE_OUTLETS = [
+	'CNBC Television',
+	'Bloomberg Television',
+	'Yahoo Finance',
+	'Reuters',
+	'Financial Times',
+	'The Wall Street Journal',
+	'Fox Business',
+	'CNBC',
+	'Bloomberg Podcasts',
+	'Kitco NEWS',
+	'Schwab Network'
+];
+const FINANCE_TOPIC =
+	/\b(stocks?|markets?|wall street|fed|federal reserve|powell|interest rates?|rate (cut|hike)s?|inflation|cpi|recession|economy|economic|gdp|jobs report|earnings|dow|s&p|nasdaq|bonds?|yields?|treasur(y|ies)|dollar|currenc(y|ies)|oil|gold|silver|bitcoin|crypto|banks?|banking|investors?|investing|ipo|bull|bear|rally|sell-?off|crash|bubble|tariffs?|trade war|nvidia|tesla|apple|microsoft|amazon|valuation|hedge fund|private credit|debt|mortgage)\b/i;
 
 // Videos shown per tab; none older than about a month.
 const TAB_LIMIT = 12;
@@ -89,10 +120,53 @@ async function getMusic(): Promise<Video[]> {
 	return uniqueVideos(playlist.items);
 }
 
+/**
+ * An outlet's most viewed videos this week: searching its name for this week by
+ * popularity returns mostly its own videos; others are dropped.
+ */
+async function getOutletTopVideos(
+	innertube: Innertube,
+	outlet: string,
+	keepTitle: (title: string) => boolean
+): Promise<Video[]> {
+	try {
+		const search = await innertube.search(outlet, {
+			type: 'video',
+			upload_date: 'week',
+			prioritize: 'popularity'
+		});
+		return uniqueVideos(search.results)
+			.filter(
+				(video) =>
+					video.author.trim().toLowerCase() === outlet.toLowerCase() &&
+					video.lengthSeconds > 60 &&
+					keepTitle(video.title) &&
+					!/streamed|trực tiếp/i.test(video.publishedText ?? '')
+			)
+			.slice(0, PER_OUTLET);
+	} catch (error) {
+		console.warn('[Materialious] Trending outlet failed', outlet, error);
+		return [];
+	}
+}
+
+async function getTopFromOutlets(
+	innertube: Innertube,
+	outlets: string[],
+	keepTitle: (title: string) => boolean
+): Promise<Video[]> {
+	const perOutlet = await Promise.all(
+		outlets.map((outlet) => getOutletTopVideos(innertube, outlet, keepTitle))
+	);
+	return perOutlet.flat().sort((a, b) => (b.viewCount ?? 0) - (a.viewCount ?? 0));
+}
+
 async function getNews(): Promise<Video[]> {
-	const innertube = await getInnertube();
-	const channel = await innertube.getChannel(NEWS_CHANNEL);
-	return uniqueVideos(channel.videos);
+	return getTopFromOutlets(
+		await getInnertube(),
+		NEWS_OUTLETS,
+		(title) => !NEWS_SKIP_TITLE.test(title)
+	);
 }
 
 async function getSports(): Promise<Video[]> {
@@ -123,28 +197,9 @@ async function getGlobalInnertube(): Promise<Innertube> {
 }
 
 async function getFinance(): Promise<Video[]> {
-	const innertube = await getGlobalInnertube();
-	let search = await innertube.search(FINANCE_QUERY, {
-		type: 'video',
-		upload_date: 'month',
-		prioritize: 'popularity'
-	});
-
-	const videos: Video[] = [];
-	const perChannel = new Map<string, number>();
-	for (let page = 0; page < 3; page++) {
-		for (const video of uniqueVideos(search.results)) {
-			// Skip livestream replays; keep a mix of channels.
-			if (video.publishedText?.startsWith('Streamed') || videos.some((v) => v.videoId === video.videoId)) continue;
-			const count = perChannel.get(video.authorId || video.author) ?? 0;
-			if (count >= FINANCE_PER_CHANNEL) continue;
-			perChannel.set(video.authorId || video.author, count + 1);
-			videos.push(video);
-		}
-		if (videos.filter(isRecent).length >= TAB_LIMIT || !search.has_continuation) break;
-		search = await search.getContinuation();
-	}
-	return videos;
+	return getTopFromOutlets(await getGlobalInnertube(), FINANCE_OUTLETS, (title) =>
+		FINANCE_TOPIC.test(title)
+	);
 }
 
 const SOURCES: Record<TrendingCategory, () => Promise<Video[]>> = {

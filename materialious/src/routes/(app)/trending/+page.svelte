@@ -16,9 +16,9 @@
 
 	const tabs: { id: TrendingCategory; label: string; icon: string }[] = [
 		{ id: 'news', label: 'tv.trendingNews', icon: 'newspaper' },
+		{ id: 'finance', label: 'tv.trendingFinance', icon: 'show_chart' },
 		{ id: 'music', label: 'tv.trendingMusic', icon: 'music_note' },
-		{ id: 'sports', label: 'tv.trendingSports', icon: 'sports_soccer' },
-		{ id: 'finance', label: 'tv.trendingFinance', icon: 'show_chart' }
+		{ id: 'sports', label: 'tv.trendingSports', icon: 'sports_soccer' }
 	];
 
 	let activeTab: TrendingCategory = $state(rememberedTab);
