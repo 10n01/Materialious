@@ -11,9 +11,9 @@ export type TrendingCategory = 'news' | 'finance' | 'music' | 'karaoke' | 'sport
 // "100 video nhạc hàng đầu tại Việt Nam": YouTube Charts' weekly playlist.
 const MUSIC_CHART_VN = 'PL4fGSI1pDJn4FPCRZtojwqQro5GPY6cuV';
 
-// News: this week's most viewed videos from major Vietnamese news outlets.
+// News: the newest videos (last 24 hours) from major Vietnamese news outlets.
 // (YouTube's News channel was mostly weather bulletins.) Searching an outlet's
-// name for this week, by popularity, returns that outlet's own top videos.
+// name with an upload-date filter returns mostly that outlet's own videos.
 const NEWS_OUTLETS = [
 	'VTV24',
 	'VTC NEWS',
@@ -74,17 +74,18 @@ const TAB_LIMIT: Record<TrendingCategory, number> = {
 	karaoke: 20,
 	sports: 12
 };
-// Music: under 3 months ("2 months ago" is kept, "3 months ago" is not).
+// Music: under a year ("11 months ago" is kept, "1 year ago" is not).
 const MAX_AGE_DAYS: Record<TrendingCategory, number | undefined> = {
 	news: 31,
 	finance: 31,
-	music: 89,
+	music: 364,
 	karaoke: undefined,
 	sports: 31
 };
 
 const CACHE_MS = 10 * 60 * 1000;
-const cache = new Map<TrendingCategory, { at: number; items: Video[] }>();
+// Holds each tab's full list; Music picks from it again on every load.
+const cache = new Map<TrendingCategory, { at: number; videos: Video[] }>();
 
 function toVideo(node: Helpers.YTNode): Video | undefined {
 	const video = invidiousItemSchema(node);
@@ -103,28 +104,63 @@ function toVideo(node: Helpers.YTNode): Video | undefined {
 	return video;
 }
 
-const DAYS_PER_UNIT: [RegExp, number][] = [
-	[/^(mo|months?|tháng)$/, 30],
+const MINUTES_PER_UNIT: [RegExp, number][] = [
+	[/^(mo|months?|tháng)$/, 30 * 24 * 60],
 	[/^(s|secs?|seconds?|giây)$/, 0],
-	[/^(m|mins?|minutes?|phút)$/, 0],
-	[/^(h|hrs?|hours?|giờ)$/, 0],
-	[/^(d|days?|ngày)$/, 1],
-	[/^(w|wks?|weeks?|tuần)$/, 7],
-	[/^(y|yrs?|years?|năm)$/, 365]
+	[/^(m|mins?|minutes?|phút)$/, 1],
+	[/^(h|hrs?|hours?|giờ)$/, 60],
+	[/^(d|days?|ngày)$/, 24 * 60],
+	[/^(w|wks?|weeks?|tuần)$/, 7 * 24 * 60],
+	[/^(y|yrs?|years?|năm)$/, 365 * 24 * 60]
 ];
 
-/** Age in days from "11d ago", "3 weeks ago", "Streamed 2w ago", "1 tháng trước"… */
-function ageInDays(text: string): number | undefined {
+/** Age in minutes from "11d ago", "3 weeks ago", "Streamed 2w ago", "47 phút trước"… */
+function ageInMinutes(text: string): number | undefined {
 	const match = text.toLowerCase().match(/(\d+)\s*(\p{L}+)/u);
 	if (!match) return undefined;
-	const unit = DAYS_PER_UNIT.find(([pattern]) => pattern.test(match[2]));
+	const unit = MINUTES_PER_UNIT.find(([pattern]) => pattern.test(match[2]));
 	return unit ? Number(match[1]) * unit[1] : undefined;
 }
 
 /** Videos with an unknown publish time are left out too. */
 function isRecent(video: Video, maxAgeDays: number): boolean {
-	const age = ageInDays(video.publishedText ?? '');
-	return age !== undefined && age <= maxAgeDays;
+	const age = ageInMinutes(video.publishedText ?? '');
+	return age !== undefined && age <= maxAgeDays * 24 * 60;
+}
+
+function newestFirst(a: Video, b: Video): number {
+	return (
+		(ageInMinutes(a.publishedText ?? '') ?? Infinity) -
+		(ageInMinutes(b.publishedText ?? '') ?? Infinity)
+	);
+}
+
+const COUNT_SUFFIX: [RegExp, number][] = [
+	[/^(k|n|nghìn|ngàn)$/, 1e3],
+	[/^(m|tr|triệu)$/, 1e6],
+	[/^(b|t|tỷ)$/, 1e9]
+];
+
+/** View count from "10M views", "2.6M", "3,5 Tr lượt xem", "12.345 lượt xem"… */
+function parseViews(video: Video): number {
+	if (video.viewCount) return video.viewCount;
+	const match = (video.viewCountText ?? '').toLowerCase().match(/([\d.,]+)\s*(\p{L}*)/u);
+	if (!match) return 0;
+	const suffix = COUNT_SUFFIX.find(([pattern]) => pattern.test(match[2]));
+	// With a suffix the separator is decimal ("2.6M", "3,5 Tr"); without one it groups thousands.
+	const number = suffix
+		? Number(match[1].replace(',', '.'))
+		: Number(match[1].replace(/[.,]/g, ''));
+	return Number.isFinite(number) ? number * (suffix?.[1] ?? 1) : 0;
+}
+
+function shuffled<T>(list: T[]): T[] {
+	const copy = [...list];
+	for (let i = copy.length - 1; i > 0; i--) {
+		const j = Math.floor(Math.random() * (i + 1));
+		[copy[i], copy[j]] = [copy[j], copy[i]];
+	}
+	return copy;
 }
 
 function uniqueVideos(nodes: Iterable<Helpers.YTNode>): Video[] {
@@ -145,53 +181,60 @@ async function getMusic(): Promise<Video[]> {
 	return uniqueVideos(playlist.items);
 }
 
-/**
- * An outlet's most viewed videos this week: searching its name for this week by
- * popularity returns mostly its own videos; others are dropped.
- */
-async function getOutletTopVideos(
+type OutletQuery = {
+	uploadDate: 'today' | 'week';
+	order: 'newest' | 'popular';
+	keepTitle: (title: string) => boolean;
+};
+
+/** An outlet's own videos from a search for its name; others' videos are dropped. */
+async function getOutletVideos(
 	innertube: Innertube,
 	outlet: string,
-	keepTitle: (title: string) => boolean
+	query: OutletQuery
 ): Promise<Video[]> {
 	try {
 		const search = await innertube.search(outlet, {
 			type: 'video',
-			upload_date: 'week',
-			prioritize: 'popularity'
+			upload_date: query.uploadDate,
+			prioritize: query.order === 'popular' ? 'popularity' : 'relevance'
 		});
-		return uniqueVideos(search.results)
+		const own = uniqueVideos(search.results)
 			.filter(
 				(video) =>
 					video.author.trim().toLowerCase() === outlet.toLowerCase() &&
 					video.lengthSeconds > 60 &&
-					keepTitle(video.title) &&
+					query.keepTitle(video.title) &&
 					!/streamed|trực tiếp/i.test(video.publishedText ?? '')
-			)
-			.slice(0, PER_OUTLET);
+			);
+		if (query.order === 'newest') own.sort(newestFirst);
+		return own.slice(0, PER_OUTLET);
 	} catch (error) {
 		console.warn('[Materialious] Trending outlet failed', outlet, error);
 		return [];
 	}
 }
 
-async function getTopFromOutlets(
+async function getFromOutlets(
 	innertube: Innertube,
 	outlets: string[],
-	keepTitle: (title: string) => boolean
+	query: OutletQuery
 ): Promise<Video[]> {
 	const perOutlet = await Promise.all(
-		outlets.map((outlet) => getOutletTopVideos(innertube, outlet, keepTitle))
+		outlets.map((outlet) => getOutletVideos(innertube, outlet, query))
 	);
-	return perOutlet.flat().sort((a, b) => (b.viewCount ?? 0) - (a.viewCount ?? 0));
+	const videos = perOutlet.flat();
+	return query.order === 'newest'
+		? videos.sort(newestFirst)
+		: videos.sort((a, b) => parseViews(b) - parseViews(a));
 }
 
 async function getNews(): Promise<Video[]> {
-	return getTopFromOutlets(
-		await getInnertubeFor('VN', 'vi'),
-		NEWS_OUTLETS,
-		(title) => !NEWS_SKIP_TITLE.test(title)
-	);
+	return getFromOutlets(await getInnertubeFor('VN', 'vi'), NEWS_OUTLETS, {
+		uploadDate: 'today',
+		order: 'newest',
+		keepTitle: (title) => !NEWS_SKIP_TITLE.test(title)
+	});
 }
 
 async function getSports(): Promise<Video[]> {
@@ -233,9 +276,11 @@ function getInnertubeFor(location: string, lang: string): Promise<Innertube> {
 }
 
 async function getFinance(): Promise<Video[]> {
-	return getTopFromOutlets(await getInnertubeFor('US', 'en'), FINANCE_OUTLETS, (title) =>
-		FINANCE_TOPIC.test(title)
-	);
+	return getFromOutlets(await getInnertubeFor('US', 'en'), FINANCE_OUTLETS, {
+		uploadDate: 'week',
+		order: 'popular',
+		keepTitle: (title) => FINANCE_TOPIC.test(title)
+	});
 }
 
 async function getKaraoke(): Promise<Video[]> {
@@ -286,16 +331,26 @@ const SOURCES: Record<TrendingCategory, () => Promise<Video[]>> = {
 	sports: getSports
 };
 
-export async function getTrendingYTjs(category: TrendingCategory): Promise<Video[]> {
+async function getTabVideos(category: TrendingCategory): Promise<Video[]> {
 	const cached = cache.get(category);
-	if (cached && Date.now() - cached.at < CACHE_MS) return cached.items;
+	if (cached && Date.now() - cached.at < CACHE_MS) return cached.videos;
 
 	const all = await SOURCES[category]();
 	const maxAgeDays = MAX_AGE_DAYS[category];
-	const recent =
+	const videos =
 		maxAgeDays === undefined ? all : all.filter((video) => isRecent(video, maxAgeDays));
-	const items = recent.slice(0, TAB_LIMIT[category]);
 
-	cache.set(category, { at: Date.now(), items });
-	return items;
+	cache.set(category, { at: Date.now(), videos });
+	return videos;
+}
+
+export async function getTrendingYTjs(category: TrendingCategory): Promise<Video[]> {
+	const videos = await getTabVideos(category);
+	if (category === 'music') {
+		// A different random pick from the chart each time, most viewed first.
+		return shuffled(videos)
+			.slice(0, TAB_LIMIT.music)
+			.sort((a, b) => parseViews(b) - parseViews(a));
+	}
+	return videos.slice(0, TAB_LIMIT[category]);
 }

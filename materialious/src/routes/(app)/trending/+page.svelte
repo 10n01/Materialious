@@ -1,14 +1,17 @@
 <script lang="ts" module>
 	import type { TrendingCategory as Category } from '#lib/api/youtubejs/trending';
+	import type { FeedItems } from '#lib/feed';
 
-	// Survives leaving the page, so Back from a video returns to the same tab.
+	// Survives leaving the page, so Back from a video returns to the same tab
+	// and the same list (Music is a new random pick on every load).
 	let rememberedTab: Category = 'news';
+	let shownList: { tab: Category; items: FeedItems } | undefined;
+	let openedVideo = false;
 </script>
 
 <script lang="ts">
 	import ItemsList from '#lib/components/layout/ItemsList.svelte';
 	import { getTrendingYTjs, type TrendingCategory } from '#lib/api/youtubejs/trending';
-	import type { FeedItems } from '#lib/feed';
 	import { onMount } from 'svelte';
 	import { beforeNavigate } from '$app/navigation';
 	import { _ } from '#lib/i18n/index';
@@ -37,6 +40,7 @@
 			const result = await getTrendingYTjs(tab);
 			if (id !== requestId) return;
 			items = result;
+			shownList = { tab, items: result };
 			status = 'ready';
 		} catch (error) {
 			if (id !== requestId) return;
@@ -46,6 +50,13 @@
 	}
 
 	onMount(() => {
+		const backFromVideo = openedVideo;
+		openedVideo = false;
+		if (backFromVideo && shownList?.tab === activeTab) {
+			items = shownList.items;
+			status = 'ready';
+			return;
+		}
 		load(activeTab);
 	});
 
@@ -55,6 +66,7 @@
 		const videoId = to?.params?.slug;
 		if (videoId && (routeId.endsWith('/tv/[slug]') || routeId.endsWith('/watch/[slug]'))) {
 			skipHistoryFor(videoId);
+			openedVideo = true;
 		}
 	});
 </script>
