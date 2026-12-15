@@ -1,3 +1,10 @@
+<script lang="ts" module>
+	import type { TrendingCategory as Category } from '#lib/api/youtubejs/trending';
+
+	// Survives leaving the page, so Back from a video returns to the same tab.
+	let rememberedTab: Category = 'music';
+</script>
+
 <script lang="ts">
 	import ItemsList from '#lib/components/layout/ItemsList.svelte';
 	import { getTrendingYTjs, type TrendingCategory } from '#lib/api/youtubejs/trending';
@@ -10,7 +17,7 @@
 		{ id: 'sports', label: 'Thể thao', icon: 'sports_soccer' }
 	];
 
-	let activeTab: TrendingCategory = $state('music');
+	let activeTab: TrendingCategory = $state(rememberedTab);
 	let items: FeedItems = $state([]);
 	let status: 'loading' | 'ready' | 'error' = $state('loading');
 	// Ignores a slow response for a tab the user has already left.
@@ -18,6 +25,7 @@
 
 	async function load(tab: TrendingCategory) {
 		activeTab = tab;
+		rememberedTab = tab;
 		status = 'loading';
 		const id = ++requestId;
 		try {
