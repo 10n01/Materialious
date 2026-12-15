@@ -2,6 +2,7 @@ import { _ } from '#lib/i18n/index';
 import { get } from 'svelte/store';
 import { isYTBackend } from './backend';
 import { invidiousAuthStore } from './store';
+import { isAndroidTv } from './utils';
 
 export type Pages = { icon: string; href: string; name: string; requiresAuth: boolean }[];
 
@@ -12,6 +13,13 @@ export function getPages(): Pages {
 			icon: 'home',
 			href: !isYTBackend() ? '/' : '/subscriptions',
 			name: get(_)('pages.home'),
+			requiresAuth: false
+		},
+		{
+			// TV only: YouTube's regional charts and category lists (see routes/(app)/trending).
+			icon: 'trending_up',
+			href: '/trending',
+			name: 'Trending',
 			requiresAuth: false
 		},
 		{
@@ -35,6 +43,7 @@ export function getPages(): Pages {
 	];
 
 	pages = pages.filter((page) => {
+		if (page.href === '/trending' && !isAndroidTv()) return false;
 		return !page.requiresAuth || (get(invidiousAuthStore) && !isYTBackend());
 	});
 

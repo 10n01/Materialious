@@ -1,0 +1,122 @@
+<script lang="ts">
+	import ItemsList from '#lib/components/layout/ItemsList.svelte';
+	import { getTrendingYTjs, type TrendingCategory } from '#lib/api/youtubejs/trending';
+	import type { FeedItems } from '#lib/feed';
+	import { onMount } from 'svelte';
+
+	const tabs: { id: TrendingCategory; label: string; icon: string }[] = [
+		{ id: 'music', label: 'Âm nhạc', icon: 'music_note' },
+		{ id: 'news', label: 'Tin tức', icon: 'newspaper' },
+		{ id: 'sports', label: 'Thể thao', icon: 'sports_soccer' }
+	];
+
+	let activeTab: TrendingCategory = $state('music');
+	let items: FeedItems = $state([]);
+	let status: 'loading' | 'ready' | 'error' = $state('loading');
+	// Ignores a slow response for a tab the user has already left.
+	let requestId = 0;
+
+	async function load(tab: TrendingCategory) {
+		activeTab = tab;
+		status = 'loading';
+		const id = ++requestId;
+		try {
+			const result = await getTrendingYTjs(tab);
+			if (id !== requestId) return;
+			items = result;
+			status = 'ready';
+		} catch (error) {
+			if (id !== requestId) return;
+			console.error('[Materialious] Trending failed', error);
+			status = 'error';
+		}
+	}
+
+	onMount(() => {
+		load(activeTab);
+	});
+</script>
+
+<div class="trending-page">
+	<nav class="trending-tabs" aria-label="Trending">
+		{#each tabs as tab (tab.id)}
+			<button
+				class="trending-tab"
+				class:selected={activeTab === tab.id}
+				aria-pressed={activeTab === tab.id}
+				onclick={() => {
+					if (activeTab !== tab.id || status === 'error') load(tab.id);
+				}}
+			>
+				<i>{tab.icon}</i>
+				<span>{tab.label}</span>
+			</button>
+		{/each}
+	</nav>
+
+	{#if status === 'loading'}
+		<div class="trending-status"><progress class="circle"></progress></div>
+	{:else if status === 'error'}
+		<div class="trending-status">
+			<p>Không tải được danh sách từ YouTube. Bấm OK trên tab để thử lại.</p>
+		</div>
+	{:else}
+		{#key activeTab}
+			<ItemsList {items} tvGrid />
+		{/key}
+	{/if}
+</div>
+
+<style>
+	/* Tabs stay visible; the grid's rows shrink so tabs + 2 rows fill the screen. */
+	:global(main:has(.trending-page)) {
+		--tv-grid-offset: 2.6rem;
+	}
+
+	.trending-tabs {
+		position: sticky;
+		top: 0;
+		z-index: 20;
+		display: flex;
+		gap: 0.5rem;
+		height: 2.6rem;
+		margin: 0;
+		padding: 0.3rem 0.9rem;
+		align-items: center;
+		background: var(--surface);
+	}
+
+	.trending-tab {
+		margin: 0;
+		height: 1.8rem;
+		padding: 0 0.85rem;
+		border-radius: 1rem;
+		font-size: 0.72rem;
+		background: var(--surface-container-high);
+		color: var(--on-surface);
+	}
+
+	.trending-tab i {
+		font-size: 1rem;
+	}
+
+	.trending-tab.selected {
+		background: var(--primary-container);
+		color: var(--on-primary-container);
+	}
+
+	.trending-tab:focus {
+		outline: 2px solid var(--primary);
+		outline-offset: 2px;
+	}
+
+	.trending-status {
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		min-height: 60vh;
+		text-align: center;
+		color: var(--on-surface-variant);
+		font-size: 0.8rem;
+	}
+</style>

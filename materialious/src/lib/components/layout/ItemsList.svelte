@@ -127,6 +127,12 @@
 <div
 	onkeydown={handleKeyDown}
 	onkeyup={handleKeyUp}
+	onfocusout={(event) => {
+		// Focus left the list (e.g. to the menu or a dialog): drop the ring.
+		if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+			focusedItemId = undefined;
+		}
+	}}
 	class={classes}
 	class:item-container={!isMobile() || isAndroidTv()}
 	class:tv-grid={useTvGrid}
@@ -211,9 +217,10 @@
 	}
 
 	/* TV grid: borderless cards, 4 columns x 2 rows filling exactly one screen. */
+	/* --tv-grid-offset: height of a sticky header above the grid (e.g. tabs). */
 	:global(main:has(.tv-grid)) {
 		scroll-snap-type: y mandatory;
-		scroll-padding-top: 8px;
+		scroll-padding-top: calc(8px + var(--tv-grid-offset, 0px));
 	}
 
 	.tv-grid.item-container {
@@ -227,7 +234,7 @@
 
 	/* Each row is half the screen, so scrolling by row always shows two whole rows. */
 	.tv-grid .grid > :global(div) {
-		height: calc((100vh - 16px) / 2);
+		height: calc((100vh - 16px - var(--tv-grid-offset, 0px)) / 2);
 		scroll-snap-align: start;
 		display: flex;
 		align-items: center;
