@@ -9,6 +9,10 @@
 
 	let { data } = $props();
 
+	// Writing to the data prop doesn't re-render: keep the list in local state.
+	// svelte-ignore state_referenced_locally
+	let videos = $state(data.videos);
+
 	let currentPage = 1;
 	async function loadMore(event: InfiniteEvent) {
 		currentPage++;
@@ -17,7 +21,7 @@
 		if (history.length === 0) {
 			event.detail.complete();
 		} else {
-			data.videos = [...data.videos, ...history];
+			videos = [...videos, ...history];
 			event.detail.loaded();
 		}
 	}
@@ -44,7 +48,7 @@
 
 	async function closeDelete() {
 		if (!pendingDelete) return;
-		const index = data.videos.findIndex((video) => video.videoId === pendingDelete?.videoId);
+		const index = videos.findIndex((video) => video.videoId === pendingDelete?.videoId);
 		pendingDelete = undefined;
 		await tick();
 		focusCard(index);
@@ -53,9 +57,9 @@
 	async function confirmDelete() {
 		if (!pendingDelete) return;
 		const { videoId } = pendingDelete;
-		const index = data.videos.findIndex((video) => video.videoId === videoId);
+		const index = videos.findIndex((video) => video.videoId === videoId);
 		await deleteWatchHistoryItem(videoId);
-		data.videos = data.videos.filter((video) => video.videoId !== videoId);
+		videos = videos.filter((video) => video.videoId !== videoId);
 		pendingDelete = undefined;
 		await tick();
 		// Keep the user in place: focus the card that took the deleted one's spot.
@@ -92,7 +96,7 @@
 </script>
 
 <ItemsList
-	items={data.videos}
+	items={videos}
 	tvGrid
 	onItemLongPress={isAndroidTv() ? openDelete : undefined}
 	longPressHint={isAndroidTv() ? 'Giữ OK để xóa' : undefined}
