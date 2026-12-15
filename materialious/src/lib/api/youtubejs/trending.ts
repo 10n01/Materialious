@@ -24,12 +24,21 @@ const NEWS_OUTLETS = [
 	'HTV Tin Tức',
 	'Báo Nhân Dân',
 	'Báo Dân trí',
-	'Báo Lao Động'
+	'Báo Lao Động',
+	'Báo Người Lao Động',
+	'Báo VietNamNet',
+	'Báo Pháp Luật TP HCM',
+	'Báo Điện tử Tiếng nói Việt Nam (VOV)',
+	'QPVN - Truyền Hình Quốc Phòng Việt Nam',
+	'Báo Quân đội nhân dân',
+	'THVL 24News',
+	'Báo Sức khỏe & Đời sống',
+	'60 Giây Official'
 ];
 const PER_OUTLET = 2;
-// Weather, world news and livestreams are left out: the tab is about Vietnam.
+// Weather bulletins and livestreams are left out; world news from these outlets stays.
 const NEWS_SKIP_TITLE =
-	/thời tiết|không khí lạnh|rét đậm|rét hại|mưa lớn|bão số|dự báo|thế giới|quốc tế|\bnga\b|ukraine|israel|iran|trung đông|\bmỹ\b|trump|putin|trực tiếp|#shorts/i;
+	/thời tiết|không khí lạnh|rét đậm|rét hại|mưa lớn|bão số|dự báo|trực tiếp|#shorts/i;
 
 // The Sports destination channel is global (mostly Latin American), so
 // sports uses this week's most popular Vietnamese football videos instead.
@@ -70,7 +79,7 @@ const VIETNAMESE_LETTERS = /[ăâđêôơưàáảãạằắẳẵặầấẩ�
 
 // Videos shown per tab, and the oldest publish age kept (none: any age).
 const TAB_LIMIT: Record<TrendingCategory, number> = {
-	news: 12,
+	news: 20,
 	finance: 20,
 	music: 20,
 	karaoke: 20,
@@ -156,6 +165,28 @@ function parseViews(video: Video): number {
 	return Number.isFinite(number) ? number * (suffix?.[1] ?? 1) : 0;
 }
 
+function titleKey(title: string): string {
+	return title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+/** Videos with the same title (an outlet's re-upload, a cut-down copy): keeps the longer. */
+function dropSameTitle(videos: Video[]): Video[] {
+	// The kept copy takes the place of the first one, so the order stays.
+	const kept: Video[] = [];
+	const indexByTitle = new Map<string, number>();
+	for (const video of videos) {
+		const key = titleKey(video.title);
+		const index = indexByTitle.get(key);
+		if (index === undefined) {
+			indexByTitle.set(key, kept.length);
+			kept.push(video);
+		} else if (video.lengthSeconds > kept[index].lengthSeconds) {
+			kept[index] = video;
+		}
+	}
+	return kept;
+}
+
 function shuffled<T>(list: T[]): T[] {
 	const copy = [...list];
 	for (let i = copy.length - 1; i > 0; i--) {
@@ -213,7 +244,7 @@ async function getOutletVideos(
 					(query.withStreams || !/streamed|trực tiếp/i.test(video.publishedText ?? ''))
 			);
 		if (query.order === 'newest') own.sort(newestFirst);
-		return own.slice(0, query.perOutlet ?? PER_OUTLET);
+		return dropSameTitle(own).slice(0, query.perOutlet ?? PER_OUTLET);
 	} catch (error) {
 		console.warn('[Materialious] Trending outlet failed', outlet, error);
 		return [];
@@ -228,7 +259,7 @@ async function getFromOutlets(
 	const perOutlet = await Promise.all(
 		outlets.map((outlet) => getOutletVideos(innertube, outlet, query))
 	);
-	const videos = perOutlet.flat();
+	const videos = dropSameTitle(perOutlet.flat());
 	return query.order === 'newest'
 		? videos.sort(newestFirst)
 		: videos.sort((a, b) => parseViews(b) - parseViews(a));
