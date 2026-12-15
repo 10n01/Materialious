@@ -1,3 +1,10 @@
+<script lang="ts" module>
+	// Videos watched before the current one in this TV session. Module level: the page
+	// remounts on every video change (the layout awaits each navigation).
+	let previousVideoStack: string[] = [];
+	let goingBackToPrevious = false;
+</script>
+
 <script lang="ts">
 	import Player from '#lib/components/player/Player.svelte';
 	import { letterCase } from '#lib/letterCasing';
@@ -12,7 +19,7 @@
 	} from '#lib/store';
 	import { isShortRecommendation, selectAudio, toggleSubtitles } from '#lib/player/index';
 	import { fade } from 'svelte/transition';
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolveWatchPath } from '#lib/paths';
 	import { imageHandleCors, getBestLandscapeThumbnail } from '#lib/images';
 	import { videoLength } from '#lib/numbers';
@@ -134,19 +141,23 @@
 	// A key handled by the bar: its keyup must not reach the Mousetrap bindings.
 	let swallowKeyUp: string | null = null;
 
-	// Videos watched before this one in this TV session, for the "previous video" button.
-	let previousVideoIds: string[] = $state([]);
-	let lastVideoId = untrack(() => data.video.videoId);
-	let goingBack = false;
+	// Snapshot for the "previous video" button; the page remounts per video.
+	const previousVideoIds = previousVideoStack.slice();
 
-	$effect(() => {
-		const videoId = data.video.videoId;
-		untrack(() => {
-			if (videoId === lastVideoId) return;
-			if (goingBack) goingBack = false;
-			else previousVideoIds = [...previousVideoIds, lastVideoId];
-			lastVideoId = videoId;
-		});
+	beforeNavigate(({ to }) => {
+		const nextVideoId = to?.route.id?.endsWith('/tv/[slug]') ? to.params?.slug : undefined;
+		if (!nextVideoId) {
+			// Leaving the player ends the session.
+			previousVideoStack = [];
+			goingBackToPrevious = false;
+			return;
+		}
+		if (nextVideoId === data.video.videoId) return;
+		if (goingBackToPrevious) {
+			goingBackToPrevious = false;
+			return;
+		}
+		previousVideoStack.push(data.video.videoId);
 	});
 
 	$effect(() => {
@@ -186,10 +197,9 @@
 	}
 
 	function playPreviousVideo() {
-		const videoId = previousVideoIds.at(-1);
+		const videoId = previousVideoStack.pop();
 		if (!videoId) return;
-		previousVideoIds = previousVideoIds.slice(0, -1);
-		goingBack = true;
+		goingBackToPrevious = true;
 		goto(resolveWatchPath(videoId), { replace: true });
 	}
 
@@ -673,8 +683,10 @@
 			'up',
 			() => {
 				if (inPanels()) return true;
-				if (showPausedBar && !barHasFocus()) {
-					focusPausedBar();
+				// Paused: Up belongs to the button bar. WebView's own D-pad navigation may
+				// already have focused a bar button on keydown.
+				if (showPausedBar) {
+					if (!barHasFocus()) focusPausedBar();
 					return false;
 				}
 				if (!showInfo) {
