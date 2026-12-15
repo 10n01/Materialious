@@ -386,6 +386,9 @@
 
 	let showPlayerUiTimeout: ReturnType<typeof setTimeout>;
 	function showPlayerUI() {
+		// TV: the TV page drives showControls; focusing its buttons scrolls the
+		// container, and this timer would then hide the controls under them.
+		if (isAndroidTv()) return;
 		showControls = true;
 
 		if (showPlayerUiTimeout) clearTimeout(showPlayerUiTimeout);
