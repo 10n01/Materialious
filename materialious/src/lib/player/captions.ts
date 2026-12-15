@@ -116,10 +116,10 @@ export function getCaptionUrl(
 
 	const invidiousInstance = get(invidiousInstanceStore);
 
-	if (getPublicEnv('DEFAULT_COMPANION_INSTANCE')) {
-		captionUrl = `${getPublicEnv('DEFAULT_COMPANION_INSTANCE')}${caption.url}`;
-	} else if (fallbackPath === 'youtubejs') {
+	if (fallbackPath === 'youtubejs') {
 		captionUrl = caption.url;
+	} else if (getPublicEnv('DEFAULT_COMPANION_INSTANCE')) {
+		captionUrl = `${getPublicEnv('DEFAULT_COMPANION_INSTANCE')}${caption.url}`;
 	} else if (invidiousInstance) {
 		captionUrl = caption.url.startsWith('http')
 			? caption.url

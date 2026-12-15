@@ -286,7 +286,8 @@
 			// Due to CORs issues with redirects, hosted instances of Materialious
 			// dirctly provide the companion instance
 			// while clients can just use the reirect provided by Invidious' API
-			if (getPublicEnv('DEFAULT_COMPANION_INSTANCE')) {
+			// A YouTube.js fallback carries its own SABR manifest; never swap in the companion's.
+			if (getPublicEnv('DEFAULT_COMPANION_INSTANCE') && !data.video.fallbackPatch) {
 				dashUrl = `${getPublicEnv('DEFAULT_COMPANION_INSTANCE')}/api/manifest/dash/id/${data.video.videoId}`;
 			} else {
 				if (!data.video.dashUrl) {
