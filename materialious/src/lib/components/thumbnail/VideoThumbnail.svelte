@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { resolveWatchPath } from '#lib/paths';
-	import { getBestLandscapeThumbnail, imageHandleCors } from '#lib/images';
+	import { getBestLandscapeThumbnail, imageHandleCors, youtubeThumbnail } from '#lib/images';
 	import { letterCase } from '#lib/letterCasing';
 	import { cleanNumber, videoLength } from '#lib/numbers';
 	import { onDestroy, onMount } from 'svelte';
@@ -55,7 +55,9 @@
 	let progress: string | undefined = $state();
 
 	let thumbnailSrc = $state(
-		'thumbnail' in video ? video.thumbnail : getBestLandscapeThumbnail(video.videoThumbnails)
+		'thumbnail' in video
+			? youtubeThumbnail(video.thumbnail)
+			: getBestLandscapeThumbnail(video.videoThumbnails)
 	);
 
 	if (get(deArrowEnabledStore)) {

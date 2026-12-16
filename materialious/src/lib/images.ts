@@ -64,6 +64,22 @@ export function getBestThumbnail(
 	}
 }
 
+/**
+ * A saved thumbnail (watch history) points at the Invidious instance it was
+ * watched through ("http://instance/vi/<id>/mqdefault.jpg"), which fails while
+ * that instance is down. The same image comes straight from YouTube.
+ */
+export function youtubeThumbnail(url: string): string {
+	const match = url.match(/\/vi\/([\w-]{11})\/([\w.]+\.(?:jpg|webp))(?:\?.*)?$/);
+	if (!match) return url;
+	try {
+		if (new URL(url).host === 'i.ytimg.com') return url;
+	} catch {
+		// Relative URL: still an instance path.
+	}
+	return `https://i.ytimg.com/vi/${match[1]}/${match[2]}`;
+}
+
 export function getBestLandscapeThumbnail(images: Image[] | null): string {
 	if (!images || images.length === 0) return '';
 
