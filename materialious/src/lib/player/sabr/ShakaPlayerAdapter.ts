@@ -519,12 +519,35 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
 		const networkingEngine = this.player.getNetworkingEngine();
 		if (!networkingEngine) return;
 
+		// Shaka runs the filters again on every retry, over the same request object it
+		// already passed through once: by then rewritten from its sabr: address to the
+		// real URL, its Range header gone and its body replaced. googlevideo then sends
+		// a bare 2-byte UMP body, the server answers sabr.malformed_config, and every
+		// retry after it fails the same way: playback freezes after a seek or a resume.
+		// Each pass starts again from the request as it first came in.
+		const originals = new WeakMap<
+			shaka.extern.Request,
+			{ uris: string[]; method: string; headers: Record<string, string>; body: unknown }
+		>();
+
 		this.requestFilter = async (type, request, context) => {
-			if (
-				type !== shaka.net.NetworkingEngine.RequestType.SEGMENT ||
-				!isGoogleVideoURL(request.uris[0])
-			)
-				return;
+			if (type !== shaka.net.NetworkingEngine.RequestType.SEGMENT) return;
+
+			const original = originals.get(request);
+			if (original) {
+				request.uris = [...original.uris];
+				request.method = original.method;
+				request.headers = { ...original.headers };
+				request.body = original.body as typeof request.body;
+			} else {
+				if (!isGoogleVideoURL(request.uris[0])) return;
+				originals.set(request, {
+					uris: [...request.uris],
+					method: request.method,
+					headers: { ...request.headers },
+					body: request.body
+				});
+			}
 
 			const modifiedRequest = await interceptor({
 				headers: request.headers,
