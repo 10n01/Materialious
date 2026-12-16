@@ -42,9 +42,14 @@ export async function injectSabr(
 		return get(poTokenCacheStore) || '';
 	});
 
+	// YouTube asks for a reload, e.g. while it still waits for proof (a PO token) that
+	// this is a real player. The answer brings a new streaming URL *and* a new
+	// streaming config: keeping the old config made every later request fail with
+	// sabr.malformed_config, freezing playback about a minute in or after a seek.
 	sabrAdapter.onReloadPlayerResponse(async (reloadContext) => {
 		if (!video.ytjs) return;
 
+		const poToken = get(poTokenCacheStore);
 		const reloadedInfo = await video.ytjs.innertube.actions.execute('/player', {
 			videoId: video.videoId,
 			contentCheckOk: true,
@@ -54,7 +59,8 @@ export async function injectSabr(
 					signatureTimestamp: video.ytjs.innertube.session.player?.signature_timestamp
 				},
 				reloadPlaybackContext: reloadContext
-			}
+			},
+			...(poToken ? { serviceIntegrityDimensions: { poToken } } : {})
 		});
 
 		const parsedInfo = new YT.VideoInfo(
@@ -62,14 +68,16 @@ export async function injectSabr(
 			video.ytjs.innertube.actions,
 			video.ytjs.video.cpn
 		);
-		sabrAdapter.setStreamingURL(
-			await video.ytjs.innertube.session.player!.decipher(
-				parsedInfo.streaming_data?.server_abr_streaming_url
-			)
-		);
+		const streamingUrl = parsedInfo.streaming_data?.server_abr_streaming_url;
+		if (!streamingUrl) {
+			console.warn('[Materialious Player] SABR reload returned no streaming URL');
+			return;
+		}
+		sabrAdapter.setStreamingURL(await video.ytjs.innertube.session.player!.decipher(streamingUrl));
 		sabrAdapter.setUstreamerConfig(
-			video.ytjs.video.player_config?.media_common_config.media_ustreamer_request_config
-				?.video_playback_ustreamer_config
+			(
+				parsedInfo.player_config ?? video.ytjs.video.player_config
+			)?.media_common_config.media_ustreamer_request_config?.video_playback_ustreamer_config
 		);
 	});
 
