@@ -1089,32 +1089,38 @@
 {/if}
 
 {#if endScreen}
-	<div class="tv-end-screen" transition:fade={{ duration: 150 }} bind:this={endScreenEl}>
-		{#if endNext}
-			<img
-				class="tv-end-thumb"
-				src={`https://i.ytimg.com/vi/${endNext.videoId}/mqdefault.jpg`}
-				alt=""
-			/>
-			<p class="tv-end-countdown">
-				{$_('tv.nextVideoIn', { seconds: endCountdown })}
-			</p>
-			<p class="tv-end-title">{endNext.title}</p>
-			{#if endNext.author}<p class="tv-end-author">{endNext.author}</p>{/if}
-		{:else}
-			<p class="tv-end-countdown">{$_('tv.noNextVideo')}</p>
-		{/if}
-		<div class="tv-end-buttons">
-			<button type="button" class="tv-end-btn" onclick={replayEnded}>
-				<i>replay</i>
-				<span>{$_('tv.replay')}</span>
-			</button>
+	<div class="tv-end-screen" transition:fade={{ duration: 150 }}>
+		<div class="tv-end-card" bind:this={endScreenEl}>
 			{#if endNext}
-				<button type="button" class="tv-end-btn" onclick={playEndNext}>
-					<i>skip_next</i>
-					<span>{$_('tv.playNextNow')}</span>
-				</button>
+				<div class="tv-end-next">
+					<img
+						class="tv-end-thumb"
+						src={`https://i.ytimg.com/vi/${endNext.videoId}/mqdefault.jpg`}
+						alt=""
+					/>
+					<div class="tv-end-info">
+						<span class="tv-end-countdown">
+							{$_('tv.nextVideoIn', { seconds: endCountdown })}
+						</span>
+						<span class="tv-end-title">{endNext.title}</span>
+						{#if endNext.author}<span class="tv-end-author">{endNext.author}</span>{/if}
+					</div>
+				</div>
+			{:else}
+				<span class="tv-end-countdown">{$_('tv.noNextVideo')}</span>
 			{/if}
+			<div class="tv-end-buttons">
+				<button type="button" class="tv-end-btn" onclick={replayEnded}>
+					<i>replay</i>
+					<span>{$_('tv.replay')}</span>
+				</button>
+				{#if endNext}
+					<button type="button" class="tv-end-btn" onclick={playEndNext}>
+						<i>skip_next</i>
+						<span>{$_('tv.playNextNow')}</span>
+					</button>
+				{/if}
+			</div>
 		</div>
 	</div>
 {/if}
@@ -1448,72 +1454,97 @@
 		border-left: 1px solid rgba(255, 255, 255, 0.08);
 	}
 
-	/* End screen of a History video: next video countdown, Replay and Play now. */
+	/* End screen of a History video: a compact card in the middle of the screen with the
+	   next video (countdown, thumbnail, title, channel) above Replay and Play now. */
 	.tv-end-screen {
 		position: fixed;
 		inset: 0;
 		z-index: 110;
 		display: flex;
-		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 0.6rem;
-		padding: 2rem;
-		background: rgba(10, 10, 14, 0.88);
+		background: rgba(0, 0, 0, 0.6);
 		color: #fff;
-		text-align: center;
+	}
+
+	.tv-end-card {
+		display: flex;
+		flex-direction: column;
+		gap: 0.9rem;
+		width: 30rem;
+		padding: 1.1rem;
+		box-sizing: border-box;
+		border-radius: 1rem;
+		background: rgba(24, 24, 30, 0.96);
+		box-shadow: 0 0.5rem 2rem rgba(0, 0, 0, 0.5);
+	}
+
+	.tv-end-next {
+		display: flex;
+		gap: 0.9rem;
+		align-items: center;
 	}
 
 	.tv-end-thumb {
-		width: 22rem;
+		flex: none;
+		width: 11rem;
 		aspect-ratio: 16 / 9;
 		object-fit: cover;
-		border-radius: 0.75rem;
+		border-radius: 0.5rem;
+	}
+
+	.tv-end-info {
+		display: flex;
+		flex-direction: column;
+		gap: 0.3rem;
+		min-width: 0;
 	}
 
 	.tv-end-countdown {
-		margin: 0.4rem 0 0;
-		font-size: 1.4rem;
+		font-size: 0.85rem;
 		font-weight: 600;
+		color: #8ab4f8;
 	}
 
 	.tv-end-title {
-		margin: 0;
-		max-width: 40rem;
-		font-size: 1.15rem;
-		display: -webkit-box;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		-webkit-box-orient: vertical;
+		font-size: 0.95rem;
+		font-weight: 600;
+		line-height: 1.3;
+		max-height: 2.6em;
 		overflow: hidden;
 	}
 
 	.tv-end-author {
-		margin: 0;
+		font-size: 0.8rem;
 		opacity: 0.7;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.tv-end-buttons {
 		display: flex;
 		flex-direction: column;
-		align-items: stretch;
-		min-width: 16rem;
-		gap: 0.7rem;
-		margin-top: 0.8rem;
+		gap: 0.5rem;
 	}
 
 	.tv-end-btn {
-		display: inline-flex;
+		display: flex;
 		align-items: center;
 		justify-content: center;
 		gap: 0.5rem;
-		padding: 0.6rem 1.4rem;
-		border: 2px solid transparent;
-		border-radius: 2rem;
-		background: rgba(255, 255, 255, 0.14);
+		height: 2.6rem;
+		padding: 0 1rem;
+		border: none;
+		border-radius: 0.6rem;
+		background: rgba(255, 255, 255, 0.1);
 		color: #fff;
-		font-size: 1.05rem;
+		font-size: 0.95rem;
 		cursor: pointer;
+	}
+
+	.tv-end-btn i {
+		font-size: 1.25rem;
 	}
 
 	.tv-end-btn:focus,
@@ -1521,7 +1552,6 @@
 		outline: none;
 		background: #fff;
 		color: #111;
-		border-color: #fff;
 	}
 
 	/* Info drawer (full screen): one compact control row, then recommended videos. */
