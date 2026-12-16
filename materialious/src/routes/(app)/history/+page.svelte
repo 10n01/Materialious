@@ -7,12 +7,20 @@
 	import { _ } from '#lib/i18n/index';
 	import { isAndroidTv } from '#lib/utils';
 	import { onMount, tick } from 'svelte';
+	import { beforeNavigate } from '$app/navigation';
+	import { markHistoryVideo } from '#lib/player/historyQueue';
 
 	let { data } = $props();
 
 	// Writing to the data prop doesn't re-render: keep the list in local state.
 	// svelte-ignore state_referenced_locally
 	let videos = $state(data.videos);
+
+	// A video opened here gets the end screen on TV (countdown to a recommended video).
+	beforeNavigate(({ to }) => {
+		const videoId = to?.params?.slug;
+		if (videoId && to?.route.id?.endsWith('/tv/[slug]')) markHistoryVideo(videoId);
+	});
 
 	let currentPage = 1;
 	async function loadMore(event: InfiniteEvent) {

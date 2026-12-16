@@ -40,6 +40,7 @@
 	import { translateTranscript } from '#lib/player/translate';
 	import TvTranscriptPanel from '#lib/components/tv/TvTranscriptPanel.svelte';
 	import TvUpNextPanel from '#lib/components/tv/TvUpNextPanel.svelte';
+	import { clearHistoryVideo, isHistoryVideo } from '#lib/player/historyQueue';
 
 	let { data } = $props();
 
@@ -151,15 +152,74 @@
 	// Snapshot for the "previous video" button; the page remounts per video.
 	const previousVideoIds = previousVideoStack.slice();
 
+	// End screen for videos opened from History: count down to the first recommended
+	// video, or replay this one.
+	const END_COUNTDOWN_S = 5;
+	let endScreen = $state(false);
+	let endCountdown = $state(END_COUNTDOWN_S);
+	let endNext: { videoId: string; title: string; author: string } | undefined = $state(undefined);
+	let endTimer: ReturnType<typeof setInterval> | null = null;
+	let endScreenEl: HTMLElement | undefined = $state();
+
+	function stopEndCountdown() {
+		if (endTimer) clearInterval(endTimer);
+		endTimer = null;
+	}
+
+	function endButtons(): HTMLButtonElement[] {
+		return Array.from(endScreenEl?.querySelectorAll<HTMLButtonElement>('button') ?? []);
+	}
+
+	function openEndScreen() {
+		if (!isHistoryVideo(data.video.videoId)) return;
+		endNext = recommendedList[0];
+		endCountdown = END_COUNTDOWN_S;
+		speedMenuOpen = false;
+		if (showInfo) closeInfo();
+		endScreen = true;
+		stopEndCountdown();
+		if (endNext) {
+			endTimer = setInterval(() => {
+				endCountdown -= 1;
+				if (endCountdown <= 0) playEndNext();
+			}, 1000);
+		}
+		// Play now is focused when there is a next video, otherwise Replay.
+		tick().then(() => endButtons().at(-1)?.focus());
+	}
+
+	function closeEndScreen() {
+		stopEndCountdown();
+		endScreen = false;
+		(document.activeElement as HTMLElement | null)?.blur();
+	}
+
+	function playEndNext() {
+		const next = endNext;
+		closeEndScreen();
+		if (next) goto(resolveWatchPath(next.videoId), { replace: true });
+	}
+
+	function replayEnded() {
+		closeEndScreen();
+		showControls = false;
+		if (!playerElement) return;
+		playerElement.currentTime = 0;
+		playerElement.play();
+	}
+
 	beforeNavigate(({ to }) => {
 		const nextVideoId = to?.route.id?.endsWith('/tv/[slug]') ? to.params?.slug : undefined;
 		if (!nextVideoId) {
 			// Leaving the player ends the session.
 			previousVideoStack = [];
 			goingBackToPrevious = false;
+			clearHistoryVideo();
 			return;
 		}
 		if (nextVideoId === data.video.videoId) return;
+		// The next video (e.g. recommended) is not from History.
+		clearHistoryVideo();
 		if (goingBackToPrevious) {
 			goingBackToPrevious = false;
 			return;
@@ -386,6 +446,10 @@
 	}
 
 	function handleBack(): boolean {
+		if (endScreen) {
+			closeEndScreen();
+			return true;
+		}
 		if (speedMenuOpen) {
 			closeSpeedMenu();
 			return true;
@@ -542,7 +606,9 @@
 		element.addEventListener('timeupdate', onTimeUpdate);
 		element.addEventListener('play', onPlayState);
 		element.addEventListener('pause', onPlayState);
+		element.addEventListener('ended', openEndScreen);
 		return () => {
+			element.removeEventListener('ended', openEndScreen);
 			element.removeEventListener('timeupdate', onTimeUpdate);
 			element.removeEventListener('play', onPlayState);
 			element.removeEventListener('pause', onPlayState);
@@ -709,6 +775,23 @@
 		// Up in fullscreen goes to the button bar. Handled on keydown so WebView's own
 		// D-pad navigation doesn't pick a bar button first.
 		const onKeyDownCapture = (event: KeyboardEvent) => {
+			// End screen: Up/Down move between its buttons, OK presses one. Back (keyup)
+			// still reaches handleBack, which closes it.
+			if (endScreen && event.key !== 'Escape') {
+				event.preventDefault();
+				event.stopPropagation();
+				swallowKeyUp = event.key;
+				if (event.repeat) return;
+				const buttons = endButtons();
+				const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+				if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+					const step = event.key === 'ArrowUp' ? -1 : 1;
+					buttons[Math.min(Math.max(index + step, 0), buttons.length - 1)]?.focus();
+				} else if (event.key === 'Enter') {
+					(buttons[index] ?? buttons.at(-1))?.click();
+				}
+				return;
+			}
 			if (event.key !== 'ArrowUp' || event.repeat) return;
 			if (mode !== 'fullscreen' || showInfo || isSeeking || barHasFocus()) return;
 			event.preventDefault();
@@ -791,6 +874,7 @@
 	onDestroy(() => {
 		if (autoHideTimer) clearTimeout(autoHideTimer);
 		if (barIdleTimer) clearTimeout(barIdleTimer);
+		stopEndCountdown();
 		Mousetrap.unbind(['up', 'down', 'left', 'right', 'enter', 'esc']);
 	});
 </script>
@@ -1001,6 +1085,37 @@
 				onExit={focusVideoArea}
 			/>
 		</aside>
+	</div>
+{/if}
+
+{#if endScreen}
+	<div class="tv-end-screen" transition:fade={{ duration: 150 }} bind:this={endScreenEl}>
+		{#if endNext}
+			<img
+				class="tv-end-thumb"
+				src={`https://i.ytimg.com/vi/${endNext.videoId}/mqdefault.jpg`}
+				alt=""
+			/>
+			<p class="tv-end-countdown">
+				{$_('tv.nextVideoIn', { seconds: endCountdown })}
+			</p>
+			<p class="tv-end-title">{endNext.title}</p>
+			{#if endNext.author}<p class="tv-end-author">{endNext.author}</p>{/if}
+		{:else}
+			<p class="tv-end-countdown">{$_('tv.noNextVideo')}</p>
+		{/if}
+		<div class="tv-end-buttons">
+			<button type="button" class="tv-end-btn" onclick={replayEnded}>
+				<i>replay</i>
+				<span>{$_('tv.replay')}</span>
+			</button>
+			{#if endNext}
+				<button type="button" class="tv-end-btn" onclick={playEndNext}>
+					<i>skip_next</i>
+					<span>{$_('tv.playNextNow')}</span>
+				</button>
+			{/if}
+		</div>
 	</div>
 {/if}
 
@@ -1331,6 +1446,82 @@
 		box-sizing: border-box;
 		background: #16161b;
 		border-left: 1px solid rgba(255, 255, 255, 0.08);
+	}
+
+	/* End screen of a History video: next video countdown, Replay and Play now. */
+	.tv-end-screen {
+		position: fixed;
+		inset: 0;
+		z-index: 110;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 0.6rem;
+		padding: 2rem;
+		background: rgba(10, 10, 14, 0.88);
+		color: #fff;
+		text-align: center;
+	}
+
+	.tv-end-thumb {
+		width: 22rem;
+		aspect-ratio: 16 / 9;
+		object-fit: cover;
+		border-radius: 0.75rem;
+	}
+
+	.tv-end-countdown {
+		margin: 0.4rem 0 0;
+		font-size: 1.4rem;
+		font-weight: 600;
+	}
+
+	.tv-end-title {
+		margin: 0;
+		max-width: 40rem;
+		font-size: 1.15rem;
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+
+	.tv-end-author {
+		margin: 0;
+		opacity: 0.7;
+	}
+
+	.tv-end-buttons {
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		min-width: 16rem;
+		gap: 0.7rem;
+		margin-top: 0.8rem;
+	}
+
+	.tv-end-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.5rem;
+		padding: 0.6rem 1.4rem;
+		border: 2px solid transparent;
+		border-radius: 2rem;
+		background: rgba(255, 255, 255, 0.14);
+		color: #fff;
+		font-size: 1.05rem;
+		cursor: pointer;
+	}
+
+	.tv-end-btn:focus,
+	.tv-end-btn:focus-visible {
+		outline: none;
+		background: #fff;
+		color: #111;
+		border-color: #fff;
 	}
 
 	/* Info drawer (full screen): one compact control row, then recommended videos. */

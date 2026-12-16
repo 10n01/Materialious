@@ -448,6 +448,10 @@
 		"toggleCaptions": "Turn captions on or off",
 		"audioToggle": "Switch between original audio and Vietnamese dub",
 		"audioVietnamese": "Vietnamese",
-		"audioOriginal": "Original"
+		"audioOriginal": "Original",
+		"replay": "Replay",
+		"playNextNow": "Play now",
+		"nextVideoIn": "Next in {{seconds}}s",
+		"noNextVideo": "No recommended video"
 	}
 }

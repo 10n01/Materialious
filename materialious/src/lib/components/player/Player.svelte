@@ -48,6 +48,7 @@
 		restoreQualityPreference,
 		toggleSubtitles
 	} from '#lib/player/index';
+	import { isHistoryVideo } from '#lib/player/historyQueue';
 	import { manifestDomainInclusion } from '#lib/player/manifest';
 	import { injectSabr } from '#lib/player/sabr/index';
 	import type { SabrStreamingAdapter } from 'googlevideo/sabr-streaming-adapter';
@@ -746,6 +747,8 @@
 			playerCurrentPlaybackState = false;
 			playerIsBuffering = false;
 			await releaseKeepAwake();
+			// History videos: the TV page shows its end screen instead.
+			if (isHistoryVideo(data.video.videoId)) return;
 			await goToNextVideo(data.video, data.playlistId);
 		});
 
