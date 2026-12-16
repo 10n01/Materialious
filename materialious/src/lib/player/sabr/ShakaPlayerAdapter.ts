@@ -57,6 +57,9 @@ function isGoogleVideoURL(url: string): boolean {
 }
 
 export class ShakaPlayerAdapter implements SabrPlayerAdapter {
+	// Shaka keeps one handler per URL scheme, for every player on the page.
+	private static schemeOwner: ShakaPlayerAdapter | null = null;
+
 	protected player: shaka.Player | null = null;
 	private requestMetadataManager?: RequestMetadataManager;
 	private cacheManager?: CacheManager | null;
@@ -95,6 +98,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
 				networkingEngine.PluginPriority.PREFERRED
 			);
 		});
+		ShakaPlayerAdapter.schemeOwner = this;
 	}
 
 	private parseRequest(
@@ -640,9 +644,26 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
 				networkingEngine.unregisterResponseFilter(this.responseFilter);
 			}
 
-			shaka.net.NetworkingEngine.unregisterScheme('http');
-			shaka.net.NetworkingEngine.unregisterScheme('https');
-			shaka.net.NetworkingEngine.unregisterScheme('sabr');
+			// Unregistering a scheme leaves no handler at all, not Shaka's own: every
+			// later (Invidious) video then failed to load until the app restarted.
+			// Put Shaka's HTTP handler back, unless a newer adapter took over already.
+			if (ShakaPlayerAdapter.schemeOwner === this) {
+				ShakaPlayerAdapter.schemeOwner = null;
+				const networkingEngine = shaka.net.NetworkingEngine;
+				networkingEngine.unregisterScheme('sabr');
+				const httpPlugin = shaka.net.HttpFetchPlugin.isSupported()
+					? shaka.net.HttpFetchPlugin.parse
+					: shaka.net.HttpXHRPlugin.parse;
+				for (const scheme of ['http', 'https']) {
+					networkingEngine.unregisterScheme(scheme);
+					networkingEngine.registerScheme(
+						scheme,
+						httpPlugin,
+						networkingEngine.PluginPriority.PREFERRED,
+						true
+					);
+				}
+			}
 
 			this.player = null;
 		}
