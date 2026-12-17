@@ -48,6 +48,9 @@
 	let playerElement: HTMLMediaElement | undefined = $state();
 	let showInfo = $state(false);
 	let infoPanel: HTMLElement | undefined = $state();
+	// Opened from the Description button, the drawer shows only the video's description.
+	let infoDescriptionOnly = $state(false);
+	let descriptionBox: HTMLElement | undefined = $state();
 	let playerCurrentTime: number = $state(0);
 	let showControls = $state(false);
 	let currentTime = $state(0);
@@ -97,8 +100,8 @@
 		resetAutoHideTimer();
 	}
 
-	// Back while watching full screen switches to the 3-panel browse layout (video,
-	// up next, transcript); Back again leaves the video. The video keeps playing.
+	// The Transcript button in the full-screen button bar switches to the 3-panel layout
+	// (video, up next, transcript); the video keeps playing. Back leaves the video.
 	let mode: 'fullscreen' | 'panels' = $state('fullscreen');
 	let videoFocusButton: HTMLButtonElement | undefined = $state();
 	let videoActions: HTMLElement | undefined = $state();
@@ -463,10 +466,6 @@
 			closeInfo();
 			return true;
 		}
-		if (mode === 'fullscreen') {
-			enterPanels();
-			return true;
-		}
 		return false;
 	}
 
@@ -625,13 +624,15 @@
 		}
 	}
 
-	function openInfo() {
+	function openInfo(descriptionOnly = false) {
+		infoDescriptionOnly = descriptionOnly;
 		showInfo = true;
 		resetAutoHideTimer();
 		if (playerElement) currentSpeed = playerElement.playbackRate || 1.0;
 
 		tick().then(() => {
 			const focusTarget =
+				descriptionBox ??
 				infoPanel?.querySelector<HTMLElement>('.rec-card') ??
 				infoPanel?.querySelector<HTMLElement>('.tv-chip');
 			if (focusTarget) {
@@ -641,9 +642,15 @@
 		});
 	}
 
+	function openDescription() {
+		leavePausedBar();
+		openInfo(true);
+	}
+
 	function closeInfo() {
 		if (autoHideTimer) clearTimeout(autoHideTimer);
 		showInfo = false;
+		infoDescriptionOnly = false;
 		(document.activeElement as HTMLElement | null)?.blur();
 	}
 
@@ -724,6 +731,22 @@
 		if (event.key === 'Escape') {
 			event.preventDefault();
 			closeInfo();
+			return;
+		}
+
+		// Up/Down scroll the description; Up at its top closes the drawer.
+		if (
+			descriptionBox &&
+			document.activeElement === descriptionBox &&
+			(event.key === 'ArrowUp' || event.key === 'ArrowDown')
+		) {
+			event.preventDefault();
+			if (event.key === 'ArrowUp' && descriptionBox.scrollTop <= 0) {
+				closeInfo();
+				return;
+			}
+			const step = descriptionBox.clientHeight * 0.6;
+			descriptionBox.scrollBy({ top: event.key === 'ArrowUp' ? -step : step, behavior: 'smooth' });
 			return;
 		}
 
@@ -908,6 +931,22 @@
 				aria-label={$_('tv.toggleCaptions')}
 			>
 				<i>{$activeCaptionTrack !== null ? 'closed_caption' : 'closed_caption_disabled'}</i>
+			</button>
+			<button
+				type="button"
+				class="tv-bar-btn icon-only"
+				onclick={enterPanels}
+				aria-label={$_('transcript')}
+			>
+				<i>article</i>
+			</button>
+			<button
+				type="button"
+				class="tv-bar-btn icon-only"
+				onclick={openDescription}
+				aria-label={$_('tv.description')}
+			>
+				<i>info</i>
 			</button>
 			<div class="tv-speed-wrap">
 				{#if speedMenuOpen}
@@ -1171,7 +1210,13 @@
 			</div>
 		</div>
 
-		{#if hasRecommended}
+		{#if infoDescriptionOnly}
+			<!-- Focusable so the D-pad can scroll it. -->
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<div class="tv-description" tabindex="0" bind:this={descriptionBox}>
+				{data.video.description || $_('tv.noDescription')}
+			</div>
+		{:else if hasRecommended}
 			<div class="tv-shelf-section">
 				<h6 class="tv-shelf-title">{$_('recommendedVideos')}</h6>
 				<div class="tv-shelf-row">
@@ -1822,6 +1867,24 @@
 	.tv-close-btn {
 		width: 1.75rem;
 		padding: 0;
+	}
+
+	.tv-description {
+		min-height: 0;
+		overflow-y: auto;
+		padding: 0.4rem 0.5rem;
+		border-radius: 0.5rem;
+		font-size: 0.8rem;
+		line-height: 1.5;
+		color: rgba(255, 255, 255, 0.85);
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		scrollbar-width: none;
+		outline: none;
+	}
+
+	.tv-description:focus-visible {
+		box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.35);
 	}
 
 	.tv-shelf-section {

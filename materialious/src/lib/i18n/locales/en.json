@@ -452,6 +452,8 @@
 		"replay": "Replay",
 		"playNextNow": "Play now",
 		"nextVideoIn": "Next in {{seconds}}s",
-		"noNextVideo": "No recommended video"
+		"noNextVideo": "No recommended video",
+		"description": "Description",
+		"noDescription": "No description"
 	}
 }
