@@ -39,7 +39,7 @@ export async function injectSabr(
 	});
 
 	sabrAdapter.onMintPoToken(async () => {
-		return get(poTokenCacheStore) || '';
+		return video.ytjs?.sessionPoToken || get(poTokenCacheStore) || '';
 	});
 
 	// YouTube asks for a reload, e.g. while it still waits for proof (a PO token) that
