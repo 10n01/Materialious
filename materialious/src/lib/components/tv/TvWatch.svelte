@@ -782,6 +782,16 @@
 		}
 	}
 
+	// Set when the page closes. Its key bindings were left behind (unbind() missed
+	// keyup ones), and Down on History or Trending opened this page's hidden info
+	// drawer, whose auto-close 7 s later blurred the focused card.
+	let destroyed = false;
+
+	/** Mousetrap binding that lets the key through once this page has closed. */
+	function bindKey(key: string, handler: () => boolean | void, action: string) {
+		Mousetrap.bind(key, () => (destroyed ? true : handler()), action);
+	}
+
 	onMount(() => {
 		if (playerElement) currentSpeed = playerElement.playbackRate || 1.0;
 
@@ -825,7 +835,7 @@
 		};
 		window.addEventListener('keydown', onKeyDownCapture, true);
 
-		Mousetrap.bind(
+		bindKey(
 			'down',
 			() => {
 				if (inPanels() || showInfo) return true;
@@ -835,7 +845,7 @@
 			'keyup'
 		);
 
-		Mousetrap.bind(
+		bindKey(
 			'up',
 			() => {
 				if (inPanels()) return true;
@@ -854,18 +864,18 @@
 			'keyup'
 		);
 
-		Mousetrap.bind('right', () => startSeeking('right'), 'keydown');
-		Mousetrap.bind('right', stopSeeking, 'keyup');
-		Mousetrap.bind('left', () => startSeeking('left'), 'keydown');
-		Mousetrap.bind('left', stopSeeking, 'keyup');
+		bindKey('right', () => startSeeking('right'), 'keydown');
+		bindKey('right', stopSeeking, 'keyup');
+		bindKey('left', () => startSeeking('left'), 'keydown');
+		bindKey('left', stopSeeking, 'keyup');
 
-		Mousetrap.bind(
+		bindKey(
 			'esc',
 			() => (handleBack() ? false : true),
 			'keyup'
 		);
 
-		Mousetrap.bind(
+		bindKey(
 			'enter',
 			() => {
 				if (swallowEnterKeyUp) {
@@ -896,10 +906,15 @@
 	});
 
 	onDestroy(() => {
+		destroyed = true;
 		if (autoHideTimer) clearTimeout(autoHideTimer);
 		if (barIdleTimer) clearTimeout(barIdleTimer);
 		stopEndCountdown();
 		Mousetrap.unbind(['up', 'down', 'left', 'right', 'enter', 'esc']);
+		// unbind() only removes bindings of the default action: remove the keyup and
+		// keydown ones made above too.
+		Mousetrap.unbind(['up', 'down', 'left', 'right', 'enter', 'esc'], 'keyup');
+		Mousetrap.unbind(['left', 'right'], 'keydown');
 	});
 </script>
 
