@@ -97,6 +97,8 @@
 	let segmentManualSkip: Segment | undefined = $state();
 	let watchProgressInterval: ReturnType<typeof setInterval>;
 	let keepAwakeSupported = $state(false);
+	// The media notification, created without holding up playback (see onMount).
+	let musicControlsReady: Promise<unknown> | undefined;
 
 	async function requestKeepAwake() {
 		if (!keepAwakeSupported) return;
@@ -485,7 +487,11 @@
 		player.configure({
 			preferredAudioCodecs: ['opus'],
 			abr: {
-				enabled: true
+				enabled: true,
+				// The TV's WebView reports most decoded frames as dropped (about 34 of 40
+				// while playing smoothly), so Shaka kept banning each quality for 30 s and
+				// fell back to 240p–480p after a video was opened.
+				...(isAndroidTv() ? { droppedFrames: false } : {})
 			},
 			streaming: {
 				failureCallback: (error: shaka.util.Error) => {
@@ -536,8 +542,15 @@
 
 		playerElement?.addEventListener('volumechange', saveVolumePreference);
 
-		const { isSupported } = await KeepAwake.isSupported();
-		keepAwakeSupported = isSupported;
+		// Not awaited: on the TV this takes about 0.7 s and playback does not need it.
+		KeepAwake.isSupported()
+			.then(({ isSupported }) => {
+				keepAwakeSupported = isSupported;
+				if (isSupported && playerElement && !playerElement.paused) requestKeepAwake();
+			})
+			.catch(() => {
+				// Continue without keeping the screen awake.
+			});
 
 		document.addEventListener('visibilitychange', async () => {
 			if (document.visibilityState === 'visible' && !playerElement?.paused) {
@@ -560,7 +573,9 @@
 				}
 			});
 
-			await CapacitorMusicControls.create({
+			// Not awaited: creating the notification took about 7 s on the TV, and loading
+			// the video waited for it.
+			musicControlsReady = CapacitorMusicControls.create({
 				track: data.video.title,
 				artist: data.video.author,
 				cover: getBestThumbnail(data.video.videoThumbnails, 800, 800),
@@ -576,6 +591,8 @@
 				closeIcon: '',
 				notificationIcon: '',
 				ticker: `Now playing "${data.video.title}"`
+			}).catch((error) => {
+				console.warn('[Materialious Player] Media notification failed:', error);
 			});
 
 			// @ts-expect-error: Is handle correctly via https://github.com/ingageco/capacitor-music-controls-plugin
@@ -601,11 +618,13 @@
 			});
 
 			playerElement?.addEventListener('play', () => {
-				CapacitorMusicControls.updateIsPlaying({ isPlaying: true });
+				musicControlsReady?.then(() => CapacitorMusicControls.updateIsPlaying({ isPlaying: true }));
 			});
 
 			playerElement?.addEventListener('pause', () => {
-				CapacitorMusicControls.updateIsPlaying({ isPlaying: false });
+				musicControlsReady?.then(() =>
+					CapacitorMusicControls.updateIsPlaying({ isPlaying: false })
+				);
 			});
 		} else if ('mediaSession' in navigator) {
 			const metadataArtwork: MediaImage[] = [];
@@ -866,6 +885,8 @@
 
 		if (Capacitor.getPlatform() === 'android') {
 			await setStatusBarColor();
+			// A notification still being created would otherwise outlive the player.
+			await musicControlsReady;
 			await CapacitorMusicControls.destroy();
 
 			document.removeEventListener('fullscreenchange', onAndroidFullscreenChange);
