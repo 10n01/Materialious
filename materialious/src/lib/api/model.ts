@@ -97,8 +97,6 @@ export interface Ytjs {
 	video: YT.VideoInfo;
 	clientPlaybackNonce: string;
 	rawApiResponse: ApiResponse;
-	/** PO token bound to the session (visitor data), for SABR streaming requests. */
-	sessionPoToken?: string;
 }
 
 export type FallbackPatches = 'youtubejs' | 'piped';

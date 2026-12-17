@@ -34,34 +34,6 @@ export interface VideoIntermediate {
 
 const videoIntermediateCache = new Map<string, VideoIntermediate>();
 
-// Session-bound PO tokens last hours: mint one per visitor and reuse it for a while.
-const SESSION_PO_TOKEN_TTL_MS = 6 * 60 * 60 * 1000;
-let sessionPoTokenCache: { visitorData: string; token: string; mintedAt: number } | undefined;
-
-async function getSessionPoToken(
-	minter: (requestKey: string, visitorData: string) => Promise<string>,
-	requestKey: string,
-	visitorData: string | undefined
-): Promise<string | undefined> {
-	if (!visitorData) return undefined;
-	const cached = sessionPoTokenCache;
-	if (
-		cached &&
-		cached.visitorData === visitorData &&
-		Date.now() - cached.mintedAt < SESSION_PO_TOKEN_TTL_MS
-	) {
-		return cached.token;
-	}
-	try {
-		const token = await minter(requestKey, visitorData);
-		sessionPoTokenCache = { visitorData, token, mintedAt: Date.now() };
-		return token;
-	} catch (error) {
-		console.error('[Materialious Player] session PO token mint failed:', error);
-		return undefined;
-	}
-}
-
 export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 	if (!isUnrestrictedPlatform()) {
 		throw new Error('Platform not supported');
@@ -270,15 +242,7 @@ export async function continueVideoPlayerYTjs(videoId: string): Promise<{
 			break;
 	}
 
-	// Content-bound token (video ID): captions and the /player reload. SABR media
-	// requests need the session-bound one (visitor data): with the content-bound
-	// token YouTube keeps attestation pending and serves only the first minute.
 	poTokenCacheStore.set(await platformMinter(requestKey, videoId));
-	const sessionPoToken = await getSessionPoToken(
-		platformMinter,
-		requestKey,
-		innertube.session.context.client.visitorData
-	);
 
 	let dashUri: string | undefined;
 
@@ -359,8 +323,7 @@ export async function continueVideoPlayerYTjs(videoId: string): Promise<{
 			innertube: innertube,
 			video: video,
 			clientPlaybackNonce: clientPlaybackNonce,
-			rawApiResponse: rawPlayerResponse,
-			sessionPoToken
+			rawApiResponse: rawPlayerResponse
 		}
 	};
 }
