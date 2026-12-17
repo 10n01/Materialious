@@ -3,11 +3,14 @@
 // Node.js 18 runtime uses jsdom 26 and loads this compiled file directly.
 
 import {
+	createWebPoSession,
 	fetchInnerTubeChallenge,
 	mintPoToken,
+	mintWithSession,
 	PoTokenError,
 	withBotGuardLock,
-	type PoTokenMintDiagnostics
+	type PoTokenMintDiagnostics,
+	type WebPoSession
 } from './poToken.js';
 
 /** The parts of a JSDOM instance the runtime needs. */
@@ -27,6 +30,8 @@ export interface BrowserMintDiagnostics extends PoTokenMintDiagnostics {
 	userAgent: string;
 	challengeMs?: number;
 	interpreterCached?: boolean;
+	/** Whether the token came from a kept integrity token (reuseIntegrityToken). */
+	integrityTokenReused?: boolean;
 }
 
 export interface BrowserMintOptions {
@@ -39,6 +44,14 @@ export interface BrowserMintOptions {
 	contentBinding: string;
 	forceRefresh?: boolean;
 	fetchFn?: typeof fetch;
+	/**
+	 * Keep the attested BotGuard VM and its integrity token (valid for hours)
+	 * and mint every later token from it, as YouTube's own web player does,
+	 * instead of running a new challenge per token. The document's browser
+	 * globals then stay installed while the session lives, so only use this in
+	 * a process dedicated to minting. `forceRefresh` drops the kept session.
+	 */
+	reuseIntegrityToken?: boolean;
 }
 
 // Browser globals the interpreter reads from `globalThis`.
@@ -106,7 +119,130 @@ export function assertBrowserRuntime(dom: BrowserDom, userAgent: string): void {
  * so the whole mint holds the BotGuard lock.
  */
 export function mintPoTokenInDom(options: BrowserMintOptions): Promise<string> {
-	return withBotGuardLock(() => runMint(options));
+	return withBotGuardLock(() =>
+		options.reuseIntegrityToken ? runReusedMint(options) : runMint(options)
+	);
+}
+
+interface KeptSession {
+	dom: BrowserDom;
+	session: WebPoSession;
+	restoreGlobals: () => void;
+	requestKey: string;
+	userAgent: string;
+	expiresAt: number;
+}
+
+let keptSession: KeptSession | undefined;
+
+async function dropKeptSession(): Promise<void> {
+	const kept = keptSession;
+	keptSession = undefined;
+	if (!kept) return;
+	await kept.session.shutdown();
+	kept.dom.window.close();
+	kept.restoreGlobals();
+}
+
+async function createKeptSession(
+	{ createDom, userAgent, requestKey, forceRefresh = false, fetchFn = fetch }: BrowserMintOptions,
+	diagnostics: BrowserMintDiagnostics,
+	startedAt: number
+): Promise<KeptSession> {
+	const dom = createDom();
+	let restoreGlobals: (() => void) | undefined;
+	try {
+		const { ytConfig, challengeResponse, interpreterJavascript, interpreterCached } =
+			await fetchInnerTubeChallenge(forceRefresh, fetchFn);
+		diagnostics.challengeMs = Date.now() - startedAt;
+		diagnostics.interpreterCached = interpreterCached;
+
+		dom.window.yt = { config_: JSON.parse(ytConfig) };
+		restoreGlobals = installBrowserGlobals(dom);
+		assertBrowserRuntime(dom, userAgent);
+
+		try {
+			new Function(interpreterJavascript)();
+		} catch (error) {
+			throw new PoTokenError('interpreter', 'Interpreter failed to evaluate', { cause: error });
+		}
+
+		const session = await createWebPoSession(
+			requestKey,
+			challengeResponse,
+			fetchFn,
+			diagnostics
+		);
+
+		// Renew a little before YouTube's refresh threshold. Without a lifetime,
+		// the session is used for this token only.
+		const ttlSecs = session.estimatedTtlSecs ?? 0;
+		const refreshSecs = session.mintRefreshThresholdSecs ?? 0;
+		const lifetimeMs = Math.max(0, ttlSecs - refreshSecs - 60) * 1000;
+
+		return {
+			dom,
+			session,
+			restoreGlobals,
+			requestKey,
+			userAgent,
+			expiresAt: Date.now() + lifetimeMs
+		};
+	} catch (error) {
+		dom.window.close();
+		restoreGlobals?.();
+		throw error;
+	}
+}
+
+/** Mints from the kept session, creating it first when missing or stale. */
+async function runReusedMint(options: BrowserMintOptions): Promise<string> {
+	const { runtime, userAgent, requestKey, contentBinding, forceRefresh = false } = options;
+	const startedAt = Date.now();
+	const diagnostics: BrowserMintDiagnostics = { runtime, contentBinding, userAgent };
+
+	const mint = async (allowRetry: boolean): Promise<string> => {
+		const reusable =
+			!!keptSession &&
+			!forceRefresh &&
+			keptSession.requestKey === requestKey &&
+			keptSession.userAgent === userAgent &&
+			Date.now() < keptSession.expiresAt;
+
+		if (!reusable) {
+			await dropKeptSession();
+			keptSession = await createKeptSession(options, diagnostics, startedAt);
+		}
+		diagnostics.integrityTokenReused = reusable;
+
+		try {
+			assertBrowserRuntime(keptSession!.dom, userAgent);
+			return await mintWithSession(keptSession!.session, contentBinding, diagnostics);
+		} catch (error) {
+			// A kept VM that can no longer mint is replaced once.
+			await dropKeptSession();
+			if (reusable && allowRetry) return mint(false);
+			throw error;
+		}
+	};
+
+	try {
+		const token = await mint(true);
+		diagnostics.totalMs = Date.now() - startedAt;
+		console.info('[PoToken] Minted', JSON.stringify(diagnostics));
+		return token;
+	} catch (error) {
+		if (!diagnostics.failedStage) {
+			diagnostics.failedStage = error instanceof PoTokenError ? error.stage : 'challenge';
+		}
+		diagnostics.totalMs = Date.now() - startedAt;
+		console.warn(
+			'[PoToken] Mint failed',
+			JSON.stringify(diagnostics),
+			error instanceof Error ? error.message : error
+		);
+		throw error;
+	}
 }
 
 async function runMint({

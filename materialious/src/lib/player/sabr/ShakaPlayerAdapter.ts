@@ -61,6 +61,11 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
 	private static schemeOwner: ShakaPlayerAdapter | null = null;
 
 	protected player: shaka.Player | null = null;
+	/**
+	 * Called with the stream protection status of each SABR response that has
+	 * one: 1 means the PO token is accepted, 2 pending, 3 rejected.
+	 */
+	public onStreamProtectionStatus?: (status: number) => void;
 	private requestMetadataManager?: RequestMetadataManager;
 	private cacheManager?: CacheManager | null;
 	private abortController?: AbortController;
@@ -367,6 +372,14 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
 			}
 		} finally {
 			sabrUmpReader.dispose();
+			const protectionStatus = requestMetadata.streamInfo?.streamProtectionStatus?.status;
+			if (protectionStatus) {
+				try {
+					this.onStreamProtectionStatus?.(protectionStatus);
+				} catch {
+					// A listener must not break segment loading.
+				}
+			}
 		}
 	}
 

@@ -7,6 +7,7 @@ import { get } from 'svelte/store';
 import { poTokenCacheStore } from '#lib/store';
 import { buildSabrFormat } from 'googlevideo/utils';
 import { isUnrestrictedPlatform } from '#lib/backend';
+import { refreshVideoPoToken } from '#lib/api/youtubejs/video';
 
 export async function injectSabr(
 	video: VideoPlay,
@@ -23,8 +24,23 @@ export async function injectSabr(
 		// Continue regardless
 	}
 
+	const playerAdapter = new ShakaPlayerAdapter();
+
+	// The token may come from an integrity token kept between videos. If
+	// YouTube leaves it pending or rejects it, mint once more from a fresh
+	// attestation; later requests then carry the new token.
+	let poTokenRefreshed = false;
+	playerAdapter.onStreamProtectionStatus = (status) => {
+		if (status < 2 || poTokenRefreshed || !video.ytjs) return;
+		poTokenRefreshed = true;
+		console.warn(`[PoToken] Stream protection status ${status}, minting a fresh token`);
+		refreshVideoPoToken(video.videoId).catch((error) => {
+			console.warn('[PoToken] Fresh token failed:', error);
+		});
+	};
+
 	const sabrAdapter = new SabrStreamingAdapter({
-		playerAdapter: new ShakaPlayerAdapter(),
+		playerAdapter,
 		clientInfo: {
 			osName: video.ytjs.innertube.session.context.client.osName,
 			osVersion: video.ytjs.innertube.session.context.client.osVersion,

@@ -34,10 +34,52 @@ export interface VideoIntermediate {
 
 const videoIntermediateCache = new Map<string, VideoIntermediate>();
 
+const PO_TOKEN_REQUEST_KEY = 'O43z0dpjhgX20SCx4KAo';
+
+function mintVideoPoToken(videoId: string, forceRefresh = false): Promise<string> {
+	switch (Capacitor.getPlatform()) {
+		case 'electron':
+			return window.electronAPI.generatePoToken(PO_TOKEN_REQUEST_KEY, videoId);
+		case 'android':
+			return androidPoTokenMinter(PO_TOKEN_REQUEST_KEY, videoId, forceRefresh);
+		default:
+			return webPoTokenMinter(PO_TOKEN_REQUEST_KEY, videoId);
+	}
+}
+
+// The token only depends on the video ID, so it is minted while the video
+// page is being fetched instead of after it.
+const pendingPoTokens = new Map<string, Promise<string>>();
+
+function startVideoPoTokenMint(videoId: string): void {
+	pendingPoTokens.clear();
+	const pending = mintVideoPoToken(videoId);
+	// Errors surface when the player awaits it.
+	pending.catch(() => {});
+	pendingPoTokens.set(videoId, pending);
+}
+
+function takeVideoPoToken(videoId: string): Promise<string> {
+	const pending = pendingPoTokens.get(videoId);
+	pendingPoTokens.delete(videoId);
+	return pending ?? mintVideoPoToken(videoId);
+}
+
+/**
+ * Mints a new token for the playing video after YouTube stopped accepting
+ * the current one. On Android this also makes the runtime attest again
+ * instead of reusing its integrity token.
+ */
+export async function refreshVideoPoToken(videoId: string): Promise<void> {
+	poTokenCacheStore.set(await mintVideoPoToken(videoId, true));
+}
+
 export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 	if (!isUnrestrictedPlatform()) {
 		throw new Error('Platform not supported');
 	}
+
+	startVideoPoTokenMint(videoId);
 
 	const innertube = await getInnertube();
 
@@ -226,23 +268,7 @@ export async function continueVideoPlayerYTjs(videoId: string): Promise<{
 
 	const { innertube, video, clientPlaybackNonce, rawPlayerResponse } = intermediate;
 
-	const requestKey = 'O43z0dpjhgX20SCx4KAo';
-
-	let platformMinter: (requestKey: string, visitorData: string) => Promise<string>;
-
-	switch (Capacitor.getPlatform()) {
-		case 'electron':
-			platformMinter = window.electronAPI.generatePoToken;
-			break;
-		case 'android':
-			platformMinter = androidPoTokenMinter;
-			break;
-		default:
-			platformMinter = webPoTokenMinter;
-			break;
-	}
-
-	poTokenCacheStore.set(await platformMinter(requestKey, videoId));
+	poTokenCacheStore.set(await takeVideoPoToken(videoId));
 
 	let dashUri: string | undefined;
 

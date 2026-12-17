@@ -194,6 +194,10 @@ function createPoTokenHandler({ fetchFn, loadRuntimeFn = loadRuntime }) {
 				requestKey: request.requestKey,
 				contentBinding: request.contextData,
 				forceRefresh: request.forceRefresh,
+				// This process only serves the app, so it keeps the attested VM and
+				// its integrity token between videos. The app sends forceRefresh
+				// when YouTube stops accepting the tokens.
+				reuseIntegrityToken: true,
 				fetchFn
 			});
 			if (!token) throw new Error('Minted an empty playback token');

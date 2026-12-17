@@ -6,18 +6,20 @@ import { corsProxyUrl, originalFetch } from '#lib/fetchProxy';
  * (static/nodejsAndroid/poTokenServer.js). Tokens minted by BotGuard inside the
  * WebView are left pending by YouTube (stream protection status 2), so SABR
  * playback stops about a minute in; the same code in JSDOM is accepted.
- * Falls back to minting in the WebView if the runtime cannot mint.
+ * The runtime keeps its integrity token between videos; `forceRefresh` makes
+ * it attest again. Falls back to minting in the WebView if the runtime cannot mint.
  */
 export async function androidPoTokenMinter(
 	requestKey: string,
-	contentBinding: string
+	contentBinding: string,
+	forceRefresh = false
 ): Promise<string> {
 	try {
 		const resp = await originalFetch(`${corsProxyUrl}po-token`, {
 			method: 'POST',
 			signal: AbortSignal.timeout(60_000),
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ requestKey, contextData: contentBinding })
+			body: JSON.stringify({ requestKey, contextData: contentBinding, forceRefresh })
 		});
 
 		if (!resp.ok) {

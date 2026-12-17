@@ -193,6 +193,63 @@ export async function mintPoToken(
 	const startedAt = Date.now();
 	diagnostics.contentBinding = contentBinding;
 
+	let session: WebPoSession | undefined;
+	try {
+		session = await createWebPoSession(requestKey, challengeResponse, fetchFn, diagnostics);
+		return await mintWithSession(session, contentBinding, diagnostics);
+	} catch (error) {
+		diagnostics.failedStage = error instanceof PoTokenError ? error.stage : 'mint';
+		throw error;
+	} finally {
+		diagnostics.totalMs = Date.now() - startedAt;
+		// Shut this VM instance down so its listeners/timers do not outlive the
+		// mint. The loaded interpreter stays usable for creating new instances.
+		await session?.shutdown();
+	}
+}
+
+/**
+ * A BotGuard VM that has been attested by GenerateIT, together with the
+ * minter for its integrity token. While the VM is alive and the integrity
+ * token valid, it mints a token for any content binding in milliseconds.
+ */
+export interface WebPoSession {
+	minter: WebPoMinter;
+	/** Integrity token lifetime reported by GenerateIT, in seconds. */
+	estimatedTtlSecs?: number;
+	/** Seconds before expiry at which a new integrity token should be fetched. */
+	mintRefreshThresholdSecs?: number;
+	shutdown(): Promise<void>;
+}
+
+/** Mints a token for `contentBinding` from an attested session. */
+export async function mintWithSession(
+	session: WebPoSession,
+	contentBinding: string,
+	diagnostics: PoTokenMintDiagnostics = { contentBinding }
+): Promise<string> {
+	diagnostics.contentBinding = contentBinding;
+	const mintStartedAt = Date.now();
+	const token = await stage('mint', () => session.minter.mintAsWebsafeString(contentBinding));
+	diagnostics.mintMs = Date.now() - mintStartedAt;
+
+	if (!token) {
+		throw new PoTokenError('mint', 'WebPO minter returned an empty token');
+	}
+	return token;
+}
+
+/**
+ * Runs a fresh challenge through a new BotGuard VM instance and obtains an
+ * integrity token for it. The caller owns the returned session and must shut
+ * it down. The interpreter must already be loaded (see mintPoToken).
+ */
+export async function createWebPoSession(
+	requestKey: string,
+	challengeResponse: IRawResponse,
+	fetchFn: typeof fetch = fetch,
+	diagnostics: PoTokenMintDiagnostics = { contentBinding: '' }
+): Promise<WebPoSession> {
 	const bgChallenge = challengeResponse.bgChallenge;
 	if (!bgChallenge) {
 		diagnostics.failedStage = 'challenge';
@@ -254,26 +311,24 @@ export async function mintPoToken(
 			)
 		);
 
-		const mintStartedAt = Date.now();
-		const token = await stage('mint', () => webPoMinter.mintAsWebsafeString(contentBinding));
-		diagnostics.mintMs = Date.now() - mintStartedAt;
-
-		if (!token) {
-			throw new PoTokenError('mint', 'WebPO minter returned an empty token');
-		}
-
-		return token;
+		const client = botGuardClient;
+		return {
+			minter: webPoMinter,
+			estimatedTtlSecs,
+			mintRefreshThresholdSecs: mintRefreshThreshold,
+			shutdown: () => shutdownClient(client)
+		};
 	} catch (error) {
-		diagnostics.failedStage = error instanceof PoTokenError ? error.stage : 'mint';
+		diagnostics.failedStage = error instanceof PoTokenError ? error.stage : 'minter';
+		await shutdownClient(botGuardClient);
 		throw error;
-	} finally {
-		diagnostics.totalMs = Date.now() - startedAt;
-		// Shut this VM instance down so its listeners/timers do not outlive the
-		// mint. The loaded interpreter stays usable for creating new instances.
-		try {
-			await botGuardClient?.shutdown();
-		} catch {
-			// Cleanup must not mask the original generation error.
-		}
+	}
+}
+
+async function shutdownClient(client: BotGuardClient | undefined): Promise<void> {
+	try {
+		await client?.shutdown();
+	} catch {
+		// Cleanup must not mask the original generation error.
 	}
 }
