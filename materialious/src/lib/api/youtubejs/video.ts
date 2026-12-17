@@ -8,7 +8,7 @@ import type {
 	VideoBase,
 	VideoPlay
 } from '#lib/api/model';
-import { poTokenCacheStore } from '#lib/store';
+import { playerDefaultLanguage, poTokenCacheStore } from '#lib/store';
 import { convertToSeconds } from '#lib/time';
 import { Capacitor } from '@capacitor/core';
 import { get } from 'svelte/store';
@@ -18,6 +18,8 @@ import { getInnertube } from '.';
 import { isUnrestrictedPlatform } from '#lib/backend';
 import { webPoTokenMinter } from '#lib/web/youtube/minter';
 import { associateAvatar } from '#lib/thumbnail';
+import { isAndroidTv } from '#lib/platform';
+import ISO6391 from 'iso-639-1';
 
 Platform.shim.eval = async (data: Types.BuildScriptResult) => new Function(data.output)();
 
@@ -72,6 +74,33 @@ function takeVideoPoToken(videoId: string): Promise<string> {
  */
 export async function refreshVideoPoToken(videoId: string): Promise<void> {
 	poTokenCacheStore.set(await mintVideoPoToken(videoId, true));
+}
+
+type AdaptiveFormat = NonNullable<YT.VideoInfo['streaming_data']>['adaptive_formats'][number];
+
+/**
+ * The TV only switches between the original audio and a Vietnamese dub
+ * (TvWatch), so it drops the other dubbed audio tracks. A video with many
+ * auto-dubs otherwise gave Shaka about 90 audio formats, over 1,500
+ * audio/video pairs to check on the TV's slow CPU before the first request.
+ */
+function keepTvAudioFormats(formats: AdaptiveFormat[]): AdaptiveFormat[] {
+	const baseLanguage = (language?: string | null) => (language ?? '').toLowerCase().split(/[-_.]/)[0];
+	const wanted = new Set(['vi']);
+	const preferred = get(playerDefaultLanguage);
+	const preferredCode = preferred && preferred !== 'original' ? ISO6391.getCode(preferred) : '';
+	if (preferredCode) wanted.add(preferredCode);
+
+	const kept = formats.filter(
+		(format) =>
+			format.has_video ||
+			!format.audio_track ||
+			format.is_original ||
+			format.audio_track.audio_is_default ||
+			wanted.has(baseLanguage(format.language ?? format.audio_track.id))
+	);
+	// Never leave a video without audio.
+	return kept.some((format) => format.has_audio && !format.has_video) ? kept : formats;
 }
 
 export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
@@ -284,6 +313,11 @@ export async function continueVideoPlayerYTjs(videoId: string): Promise<{
 		video.streaming_data.adaptive_formats = video.streaming_data.adaptive_formats.filter(
 			(format) => format.xtags !== 'CgcKAnZiEgEx'
 		);
+		if (isAndroidTv()) {
+			video.streaming_data.adaptive_formats = keepTvAudioFormats(
+				video.streaming_data.adaptive_formats
+			);
+		}
 	}
 
 	const adaptiveFormats: AdaptiveFormats[] = [];
