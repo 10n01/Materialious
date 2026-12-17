@@ -499,6 +499,11 @@
 				// Jump over small gaps in the buffer instead of stalling
 				// until the user manually seeks.
 				gapDetectionThreshold: 1,
+				// After a seek (e.g. resuming a History video) the TV's decoder needs over a
+				// second to decode from the previous keyframe. With Shaka's default 1 s stall
+				// threshold it nudged the playhead every second, flushing the decoder each
+				// time, and playback took about 5 s to start.
+				...(isAndroidTv() ? { stallThreshold: 3 } : {}),
 				retryParameters: {
 					maxAttempts: 4,
 					fuzzFactor: 0.5,
