@@ -1,5 +1,6 @@
 const http = require('http');
 const https = require('https');
+const { createHttpsFetch, createPoTokenHandler } = require('./poTokenServer');
 
 const HOST = 'localhost';
 const PORT = 3000;
@@ -168,12 +169,27 @@ function proxyRequest(clientReq, clientRes, parsedUrl, bodyChunks = [], redirect
 	proxyReq.end();
 }
 
+// PO tokens are minted here, not in the WebView: YouTube rejects tokens minted
+// inside the app's WebView (see poTokenServer.js).
+const handlePoTokenRequest = createPoTokenHandler({
+	fetchFn: createHttpsFetch({
+		agent: undefined,
+		maxHeaderSize: 128 * 1024,
+		getRejectUnauthorized: () => rejectUnauthorized,
+		userAgent: USER_AGENT
+	})
+});
+
 const server = http.createServer((req, res) => {
 	setCorsHeaders(req, res);
 
 	if (req.method === 'OPTIONS') {
 		res.writeHead(204);
 		return res.end();
+	}
+
+	if (req.method === 'POST' && req.url === '/po-token') {
+		return void handlePoTokenRequest(req, res);
 	}
 
 	if (!req.url || req.url === '/') {
