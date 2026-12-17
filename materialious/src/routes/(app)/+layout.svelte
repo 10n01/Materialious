@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { resolvePath } from '#lib/paths';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 
 	import { navigating, page } from '$app/state';
 	import { getFeed, notificationsMarkAsRead } from '#lib/api/index';
@@ -246,8 +246,25 @@
 		Mousetrap.unbind(unbindKeys);
 	});
 
+	// TV: a page opened from the menu with OK keeps the focus on the menu, so Right then
+	// goes into the page. SvelteKit moves the focus to the body after navigating (this
+	// version has no keepfocus link option), and Right then landed on the Search link.
+	// A page with its own autofocus (Search's input) keeps that.
+	let refocusMenu = false;
+
+	afterNavigate(() => {
+		if (!refocusMenu) return;
+		refocusMenu = false;
+		setTimeout(() => {
+			const active = document.activeElement;
+			if (active && active !== document.body) return;
+			leftNavElement?.querySelector<HTMLElement>('a.active')?.focus();
+		}, 0);
+	});
+
 	function handleLeftNavKeyDown(event: KeyboardEvent) {
 		if (!isAndroidTv()) return;
+		if (event.key === 'Enter') refocusMenu = true;
 		const keyCode = keyCodeMap[event.key];
 		if (!keyCode) return;
 		const target = event.target as HTMLElement;
@@ -284,8 +301,6 @@
 </script>
 
 <div>
-	<!-- TV: opening a page from the menu keeps the focus on its entry, so Right goes to
-	     the page (SvelteKit otherwise moves the focus to the body). -->
 	<nav
 		id="left-nav"
 		class="left m l surface-container"
@@ -293,7 +308,6 @@
 		class:hide-element={$playerTheatreModeIsActive || $playerIsInWindowFullscreen}
 		bind:this={leftNavElement}
 		onkeydown={handleLeftNavKeyDown}
-		data-sveltekit-keepfocus={isAndroidTv() ? '' : undefined}
 	>
 		<header class="small-padding no-margin">
 			<a
