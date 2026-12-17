@@ -34,6 +34,14 @@ const CORS_HEADERS = [
 	'__sid_auth'
 ].join(', ');
 
+const HOP_BY_HOP_HEADERS = [
+	'connection',
+	'keep-alive',
+	'proxy-connection',
+	'transfer-encoding',
+	'upgrade'
+];
+
 // No socket limit, as before: requests are never queued behind slow ones.
 const httpsKeepAliveAgent = new https.Agent({ keepAlive: true });
 const httpKeepAliveAgent = new http.Agent({ keepAlive: true });
@@ -94,7 +102,7 @@ function proxyRequest(
 	};
 
 	// Hop-by-hop headers belong to the WebView's connection, not the upstream one.
-	for (const key of ['connection', 'keep-alive', 'proxy-connection', 'upgrade']) {
+	for (const key of HOP_BY_HOP_HEADERS) {
 		delete proxyOptions.headers[key];
 	}
 
@@ -134,7 +142,13 @@ function proxyRequest(
 		const cleanHeaders = {};
 		for (const [key, value] of Object.entries(proxyRes.headers)) {
 			const lowerKey = key.toLowerCase();
-			if (!lowerKey.startsWith('access-control-') && lowerKey !== 'content-security-policy' && lowerKey !== 'x-frame-options') {
+			if (
+				!lowerKey.startsWith('access-control-') &&
+				lowerKey !== 'content-security-policy' &&
+				lowerKey !== 'x-frame-options' &&
+				// Hop-by-hop: they describe the upstream connection, not the WebView's.
+				!HOP_BY_HOP_HEADERS.includes(lowerKey)
+			) {
 				cleanHeaders[key] = value;
 			}
 		}
@@ -176,6 +190,8 @@ function proxyRequest(
 	});
 
 	proxyReq.on('error', (err) => {
+		// The WebView went away (e.g. Shaka aborted a finished segment).
+		if (clientGone) return;
 		// A kept-alive socket the server has just closed fails before any
 		// response; send the request once more on a fresh connection.
 		if (proxyReq.reusedSocket && err.code === 'ECONNRESET' && !retried && !clientRes.headersSent) {
@@ -188,7 +204,15 @@ function proxyRequest(
 		clientRes.end(`Proxy error: ${err.message}`);
 	});
 
-	clientReq.on('aborted', () => proxyReq.destroy());
+	// Release the upstream request as soon as the WebView stops listening;
+	// 'aborted' never fires once the request body has been read, which left
+	// aborted segment requests open until the 120 s timeout.
+	let clientGone = false;
+	clientRes.on('close', () => {
+		if (clientRes.writableFinished) return;
+		clientGone = true;
+		proxyReq.destroy();
+	});
 
 	// Write buffered body if present
 	if (bodyChunks.length > 0) {
@@ -211,6 +235,10 @@ const handlePoTokenRequest = createPoTokenHandler({
 
 const server = http.createServer((req, res) => {
 	setCorsHeaders(req, res);
+	// One request per WebView connection. Kept-alive connections raced the
+	// server's idle timeout, and a POST sent on one that had just closed failed
+	// with "Failed to fetch". Upstream connections are still reused.
+	res.setHeader('Connection', 'close');
 
 	if (req.method === 'OPTIONS') {
 		res.writeHead(204);
