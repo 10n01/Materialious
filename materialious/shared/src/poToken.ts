@@ -51,8 +51,12 @@ export async function fetchInnerTubeChallenge(): Promise<InnerTubeChallenge> {
 		challengeResponse.bgChallenge.interpreterUrl
 			.privateDoNotAccessOrElseTrustedResourceUrlWrappedValue;
 
-	let interpreterJavascript =
-		cachedInterpreter?.url === interpreterUrl ? cachedInterpreter.javascript : '';
+	if (!interpreterUrl) {
+		throw new Error('Could not find interpreter URL');
+	}
+
+	const cached = cachedInterpreter;
+	let interpreterJavascript = cached && cached.url === interpreterUrl ? cached.javascript : '';
 
 	if (!interpreterJavascript) {
 		const bgScriptResponse = await fetch(`https:${interpreterUrl}`);
