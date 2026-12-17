@@ -220,6 +220,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
 		minBytes: number
 	): Promise<shaka.extern.Response> {
 		let lastTime = Date.now();
+		const startTime = lastTime;
 
 		const sabrUmpReader = new SabrUmpProcessor(requestMetadata, this.cacheManager ?? undefined);
 
@@ -239,6 +240,19 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
 				requestMetadata.isSABR &&
 				(requestMetadata.streamInfo?.redirect || requestMetadata.streamInfo?.sabrContextUpdate)
 			);
+		};
+
+		// A response without media (a redirect, or a context update that asks to wait)
+		// is followed up by the SABR adapter, after any backoff YouTube asked for. Without
+		// a progress report Shaka would count that wait as download time: the first
+		// one, about 4 s, made it estimate ~350 kbps and start at 144p. Report the real
+		// read time; Shaka ignores samples this small.
+		const reportEmptyResponse = (bytes: number) => {
+			try {
+				progressUpdated(Date.now() - startTime, bytes, 0);
+			} catch {
+				/** no-op */
+			}
 		};
 
 		try {
@@ -268,6 +282,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
 				}
 
 				if (shouldReturnEmptyResponse()) {
+					reportEmptyResponse(arrayBuffer.byteLength);
 					return this.createShakaResponse({
 						uri,
 						request,
@@ -286,6 +301,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
 
 				let loaded = 0;
 				let lastLoaded = 0;
+				let received = 0;
 				let contentLength;
 
 				while (!abortController.signal.aborted) {
@@ -303,6 +319,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
 						// If we got here, we read the whole response but there was no segment data; it means we must follow a
 						// redirect, or handle protocol updates.
 						if (shouldReturnEmptyResponse()) {
+							reportEmptyResponse(received);
 							return this.createShakaResponse({
 								uri,
 								request,
@@ -317,6 +334,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
 						);
 					}
 
+					received += value.byteLength;
 					const result = await sabrUmpReader.processChunk(value);
 
 					const segmentInfo = sabrUmpReader.getSegmentInfo();
