@@ -10,15 +10,12 @@ export interface InnerTubeChallenge {
 	interpreterJavascript: string;
 }
 
-const CHALLENGE_TTL_MS = 10 * 60 * 1000;
-
-let cachedChallenge: { fetchedAt: number; challenge: InnerTubeChallenge } | undefined;
+// A BotGuard challenge is used once: tokens minted from a reused challenge stay
+// pending (stream protection status 2) and SABR stops about a minute in. Only the
+// interpreter script, which is static per URL, is kept.
+let cachedInterpreter: { url: string; javascript: string } | undefined;
 
 export async function fetchInnerTubeChallenge(): Promise<InnerTubeChallenge> {
-	if (cachedChallenge && Date.now() - cachedChallenge.fetchedAt < CHALLENGE_TTL_MS) {
-		return cachedChallenge.challenge;
-	}
-
 	const pageResponse = await fetch('https://www.youtube.com', {
 		headers: {
 			accept: '*/*',
@@ -54,22 +51,26 @@ export async function fetchInnerTubeChallenge(): Promise<InnerTubeChallenge> {
 		challengeResponse.bgChallenge.interpreterUrl
 			.privateDoNotAccessOrElseTrustedResourceUrlWrappedValue;
 
-	const bgScriptResponse = await fetch(`https:${interpreterUrl}`);
-
-	if (!bgScriptResponse.ok) {
-		throw new Error('Unable to fetch interpreter');
-	}
-
-	const interpreterJavascript = await bgScriptResponse.text();
+	let interpreterJavascript =
+		cachedInterpreter?.url === interpreterUrl ? cachedInterpreter.javascript : '';
 
 	if (!interpreterJavascript) {
-		throw new Error('Could not load VM');
+		const bgScriptResponse = await fetch(`https:${interpreterUrl}`);
+
+		if (!bgScriptResponse.ok) {
+			throw new Error('Unable to fetch interpreter');
+		}
+
+		interpreterJavascript = await bgScriptResponse.text();
+
+		if (!interpreterJavascript) {
+			throw new Error('Could not load VM');
+		}
+
+		cachedInterpreter = { url: interpreterUrl, javascript: interpreterJavascript };
 	}
 
-	const challenge: InnerTubeChallenge = { ytConfig, challengeResponse, interpreterJavascript };
-	cachedChallenge = { fetchedAt: Date.now(), challenge };
-
-	return challenge;
+	return { ytConfig, challengeResponse, interpreterJavascript };
 }
 
 export async function mintPoToken(
