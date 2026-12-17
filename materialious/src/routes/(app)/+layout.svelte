@@ -284,6 +284,8 @@
 </script>
 
 <div>
+	<!-- TV: opening a page from the menu keeps the focus on its entry, so Right goes to
+	     the page (SvelteKit otherwise moves the focus to the body). -->
 	<nav
 		id="left-nav"
 		class="left m l surface-container"
@@ -291,6 +293,7 @@
 		class:hide-element={$playerTheatreModeIsActive || $playerIsInWindowFullscreen}
 		bind:this={leftNavElement}
 		onkeydown={handleLeftNavKeyDown}
+		data-sveltekit-keepfocus={isAndroidTv() ? '' : undefined}
 	>
 		<header class="small-padding no-margin">
 			<a
