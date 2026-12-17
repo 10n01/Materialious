@@ -270,12 +270,15 @@
 				return;
 			}
 			const main = document.getElementById('main-content');
-			// Skip tabindex="-1" wrappers (e.g. the grid) so focus lands on something visible.
-			main
-				?.querySelector<HTMLElement>(
+			// A page marks where the menu's Right should land (e.g. Trending's selected tab,
+			// the last card focused in a grid). Otherwise skip tabindex="-1" wrappers (e.g.
+			// the grid) so focus lands on something visible.
+			(
+				main?.querySelector<HTMLElement>('[data-tv-entry]') ??
+				main?.querySelector<HTMLElement>(
 					'[tabindex]:not([tabindex="-1"]), a:not([tabindex="-1"]), input, button'
 				)
-				?.focus();
+			)?.focus();
 		}
 	}
 </script>

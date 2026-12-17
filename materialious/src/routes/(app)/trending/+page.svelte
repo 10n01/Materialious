@@ -17,6 +17,7 @@
 	import { _ } from '#lib/i18n/index';
 	import { skipHistoryFor } from '#lib/watch';
 	import { captionsOffVideoIds } from '#lib/player/captions';
+	import { focusLeftNav, isAndroidTv } from '#lib/utils';
 
 	const tabs: { id: TrendingCategory; label: string; icon: string }[] = [
 		{ id: 'news', label: 'tv.trendingNews', icon: 'newspaper' },
@@ -81,6 +82,43 @@
 
 	onDestroy(cancelFocusLoad);
 
+	// TV focus order: Left/Right move along the tabs in order (Left from the first one
+	// goes to the menu), Down enters the grid at its first video, and Up from the grid's
+	// top row comes back to the selected tab. Without this the WebView picked the nearest
+	// thing on screen: another tab (which then loaded by itself), the menu, or nothing.
+	let tabsElement: HTMLElement | undefined = $state();
+
+	function tabButtons(): HTMLElement[] {
+		return Array.from(tabsElement?.querySelectorAll<HTMLElement>('.trending-tab') ?? []);
+	}
+
+	function focusSelectedTab(): boolean {
+		const tab = tabsElement?.querySelector<HTMLElement>('.trending-tab.selected');
+		tab?.focus();
+		return !!tab;
+	}
+
+	function handleTabKeyDown(event: KeyboardEvent, index: number, tab: TrendingCategory) {
+		if (!isAndroidTv() || !event.key.startsWith('Arrow')) return;
+		event.preventDefault();
+		if (event.key === 'ArrowLeft') {
+			if (index > 0) tabButtons()[index - 1]?.focus();
+			else focusLeftNav();
+		} else if (event.key === 'ArrowRight') {
+			tabButtons()[index + 1]?.focus();
+		} else if (event.key === 'ArrowDown') {
+			// A tab not loaded yet loads now; the focus stays until its videos are in.
+			if (tab !== activeTab) {
+				cancelFocusLoad();
+				load(tab);
+				return;
+			}
+			if (status === 'ready') {
+				document.querySelector<HTMLElement>('.trending-page article.item-select')?.focus();
+			}
+		}
+	}
+
 	// Videos opened from Trending stay out of the watch history.
 	beforeNavigate(({ to }) => {
 		const routeId = to?.route.id ?? '';
@@ -95,8 +133,8 @@
 </script>
 
 <div class="trending-page">
-	<nav class="trending-tabs" aria-label={$_('pages.trending')}>
-		{#each tabs as tab (tab.id)}
+	<nav class="trending-tabs" aria-label={$_('pages.trending')} bind:this={tabsElement}>
+		{#each tabs as tab, index (tab.id)}
 			<button
 				class="trending-tab"
 				class:selected={activeTab === tab.id}
@@ -107,6 +145,8 @@
 				}}
 				onfocus={() => scheduleFocusLoad(tab.id)}
 				onblur={cancelFocusLoad}
+				onkeydown={(event) => handleTabKeyDown(event, index, tab.id)}
+				data-tv-entry={activeTab === tab.id ? '' : undefined}
 			>
 				<i>{tab.icon}</i>
 				<span>{$_(tab.label)}</span>
@@ -122,7 +162,7 @@
 		</div>
 	{:else}
 		{#key activeTab}
-			<ItemsList {items} tvGrid />
+			<ItemsList {items} tvGrid onExitUp={focusSelectedTab} />
 		{/key}
 	{/if}
 </div>

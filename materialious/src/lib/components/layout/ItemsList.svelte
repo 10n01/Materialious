@@ -4,7 +4,7 @@
 	import { onMount } from 'svelte';
 	import Thumbnail from '#lib/components/thumbnail/VideoThumbnail.svelte';
 	import { extractUniqueId, type FeedItems } from '#lib/feed';
-	import { isAndroidTv, isMobile, keyCodeMap, timeout } from '#lib/utils';
+	import { focusLeftNav, isAndroidTv, isMobile, keyCodeMap, timeout } from '#lib/utils';
 	import ChannelThumbnail from '#lib/components/thumbnail/ChannelThumbnail.svelte';
 	import PlaylistThumbnail from '#lib/components/thumbnail/PlaylistThumbnail.svelte';
 	import HashtagThumbnail from '#lib/components/thumbnail/HashtagThumbnail.svelte';
@@ -24,6 +24,8 @@
 		onItemLongPress?: (item: FeedItem, uniqueItemId: string) => void;
 		// Shown on the focused card when onItemLongPress is set.
 		longPressHint?: string;
+		// TV only: Up from the top row; returns true when it moved the focus.
+		onExitUp?: () => boolean;
 	}
 
 	let {
@@ -32,7 +34,8 @@
 		classes = 'page right active',
 		tvGrid = false,
 		onItemLongPress,
-		longPressHint
+		longPressHint,
+		onExitUp
 	}: Props = $props();
 
 	const LONG_PRESS_MS = 700;
@@ -70,8 +73,26 @@
 			event.preventDefault();
 			nextFocus.focus();
 			focusedItemId = nextFocus.id;
+			return;
 		}
+
+		// Leaving the TV grid. Left from the first column goes to the menu, Up from the
+		// top row to whatever sits above (e.g. Trending's tabs); otherwise the focus stays.
+		// The WebView's own navigation used to take over here and pick whatever was
+		// nearest: the Search link, the page itself, or nothing at all.
+		if (!useTvGrid) return;
+		event.preventDefault();
+		if (event.key === 'ArrowLeft') focusLeftNav();
+		else if (event.key === 'ArrowUp') onExitUp?.();
 	}
+
+	// TV: the card the menu's Right comes back to (see routes/(app)/+layout.svelte).
+	let lastFocusedId: string | undefined = $state(undefined);
+	const entryItemId = $derived.by(() => {
+		if (!useTvGrid) return undefined;
+		const visible = items.filter((item) => !isItemFiltered(item)).map(extractUniqueId);
+		return lastFocusedId && visible.includes(lastFocusedId) ? lastFocusedId : visible[0];
+	});
 
 	function handleKeyUp(event: KeyboardEvent) {
 		if (event.key !== 'Enter' || !onItemLongPress || !longPressTimer) return;
@@ -146,7 +167,11 @@
 					<ContentColumn>
 						<article
 							onclick={(event) => handleItemSelect(event, uniqueItemId)}
-							onfocus={() => (focusedItemId = uniqueItemId)}
+							onfocus={() => {
+								focusedItemId = uniqueItemId;
+								lastFocusedId = uniqueItemId;
+							}}
+							data-tv-entry={entryItemId === uniqueItemId ? '' : undefined}
 							id={uniqueItemId}
 							class="no-padding item-select border"
 							class:item-select-focused={(!isMobile() || isAndroidTv()) &&

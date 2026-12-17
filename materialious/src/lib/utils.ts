@@ -80,6 +80,15 @@ export function findElementForTime<T>(
 	return null;
 }
 
+/** TV: focus the left menu's entry for the current page (or its first link). */
+export function focusLeftNav(): boolean {
+	const link =
+		document.querySelector<HTMLElement>('#left-nav a.active') ??
+		document.querySelector<HTMLElement>('#left-nav a:not([tabindex="-1"])');
+	link?.focus();
+	return !!link;
+}
+
 export const keyCodeMap: Record<string, number> = {
 	ArrowLeft: 37,
 	ArrowRight: 39,
