@@ -154,6 +154,8 @@ export async function getWatchPlayer(videoId: string, url: SearchParamsSource) {
 	};
 }
 
+export type WatchDetails = Awaited<ReturnType<typeof getWatchDetails>>;
+
 export async function getWatchDetails(videoId: string, url: SearchParamsSource) {
 	const page = await getWatchPage(videoId, url, { deferHistory: true });
 	const historyRecorded = hasFormatSizes(page.video);

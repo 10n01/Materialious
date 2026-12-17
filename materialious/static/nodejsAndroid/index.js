@@ -1,6 +1,6 @@
 const http = require('http');
 const https = require('https');
-const { createHttpsFetch, createPoTokenHandler } = require('./poTokenServer');
+const { createHttpsFetch, createPoTokenHandler, warmUpPoToken } = require('./poTokenServer');
 
 const HOST = 'localhost';
 const PORT = 3000;
@@ -224,14 +224,16 @@ function proxyRequest(
 
 // PO tokens are minted here, not in the WebView: YouTube rejects tokens minted
 // inside the app's WebView (see poTokenServer.js).
-const handlePoTokenRequest = createPoTokenHandler({
-	fetchFn: createHttpsFetch({
-		agent: undefined,
-		maxHeaderSize: 128 * 1024,
-		getRejectUnauthorized: () => rejectUnauthorized,
-		userAgent: USER_AGENT
-	})
+const poTokenFetch = createHttpsFetch({
+	agent: undefined,
+	maxHeaderSize: 128 * 1024,
+	getRejectUnauthorized: () => rejectUnauthorized,
+	userAgent: USER_AGENT
 });
+const handlePoTokenRequest = createPoTokenHandler({ fetchFn: poTokenFetch });
+
+// Delay after start-up, so the app's first screen loads before jsdom does.
+const PO_TOKEN_WARM_UP_DELAY_MS = 3000;
 
 const server = http.createServer((req, res) => {
 	setCorsHeaders(req, res);
@@ -292,4 +294,5 @@ const server = http.createServer((req, res) => {
 
 server.listen(PORT, () => {
 	console.log(`Proxy server running at http://${HOST}:${PORT}`);
+	setTimeout(() => void warmUpPoToken({ fetchFn: poTokenFetch }), PO_TOKEN_WARM_UP_DELAY_MS);
 });

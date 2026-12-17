@@ -213,4 +213,33 @@ function createPoTokenHandler({ fetchFn, loadRuntimeFn = loadRuntime }) {
 	};
 }
 
-module.exports = { createHttpsFetch, createPoTokenHandler, parseMintRequest };
+// The request key the app mints with (src/lib/api/youtubejs/video.ts).
+const APP_REQUEST_KEY = 'O43z0dpjhgX20SCx4KAo';
+
+/**
+ * Loads jsdom and attests once in the background, so the first video after
+ * the app starts does not wait for it (several seconds on a TV). The kept
+ * session then serves that video's token in milliseconds. Failures are only
+ * logged: the first real request attests again.
+ */
+async function warmUpPoToken({ fetchFn, loadRuntimeFn = loadRuntime }) {
+	const startedAt = Date.now();
+	try {
+		const runtime = await loadRuntimeFn();
+		// Any content binding attests the session; this token is discarded.
+		await runtime.mintPoTokenInDom({
+			createDom: runtime.createDom,
+			userAgent: runtime.userAgent,
+			runtime: 'android-node-warmup',
+			requestKey: APP_REQUEST_KEY,
+			contentBinding: 'warmup',
+			reuseIntegrityToken: true,
+			fetchFn
+		});
+		console.info(`[PoToken] Warm-up done in ${Date.now() - startedAt} ms`);
+	} catch (err) {
+		console.warn('[PoToken] Warm-up failed:', err && err.message);
+	}
+}
+
+module.exports = { createHttpsFetch, createPoTokenHandler, parseMintRequest, warmUpPoToken };

@@ -1,5 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
+
+	// Defaults to the route error; a page that catches its own error passes it.
+	let { message }: { message?: string } = $props();
+	const errorMessage = $derived(message ?? page.error?.message);
 </script>
 
 <div class="space"></div>
@@ -13,9 +17,9 @@
 		/></svg
 	>
 
-	{#if page.error}
+	{#if errorMessage}
 		<article style="white-space: pre-line;word-wrap: break-word;">
-			<article class="surface-container-highest"><p>{page.error.message}</p></article>
+			<article class="surface-container-highest"><p>{errorMessage}</p></article>
 		</article>
 	{/if}
 </div>
