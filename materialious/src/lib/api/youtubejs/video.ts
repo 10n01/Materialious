@@ -86,18 +86,21 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 	const clientPlaybackNonce = Utils.generateRandomString(16);
 
 	const watchEndpoint = new YTNodes.NavigationEndpoint({ watchEndpoint: { videoId } });
-	const rawPlayerResponse = await watchEndpoint.call(innertube.actions, {
-		contentCheckOk: true,
-		racyCheckOk: true,
-		playbackContext: {
-			contentPlaybackContext: {
-				signatureTimestamp: innertube.session.player?.signature_timestamp
+	// The two requests are independent; fetching them together saves a round trip.
+	const [rawPlayerResponse, rawNextResponse] = await Promise.all([
+		watchEndpoint.call(innertube.actions, {
+			contentCheckOk: true,
+			racyCheckOk: true,
+			playbackContext: {
+				contentPlaybackContext: {
+					signatureTimestamp: innertube.session.player?.signature_timestamp
+				}
 			}
-		}
-	});
-	const rawNextResponse = await watchEndpoint.call(innertube.actions, {
-		override_endpoint: '/next'
-	});
+		}),
+		watchEndpoint.call(innertube.actions, {
+			override_endpoint: '/next'
+		})
+	]);
 	const video = new YT.VideoInfo(
 		[rawPlayerResponse, rawNextResponse],
 		innertube.actions,
@@ -110,13 +113,16 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 
 	const descString = video.secondary_info.description?.toString() || '';
 
-	let authorThumbnails: Image[];
+	// The /next response already carries the channel avatar; only fetch the
+	// channel page (a third sequential request) when it does not.
+	let authorThumbnails: Image[] =
+		(video.secondary_info.owner?.author?.thumbnails as Image[] | undefined) ?? [];
 	if (video.basic_info.channel_id) {
-		const channel = await innertube.getChannel(video.basic_info.channel_id);
-		authorThumbnails = channel.metadata.avatar as Image[];
+		if (!authorThumbnails.length) {
+			const channel = await innertube.getChannel(video.basic_info.channel_id);
+			authorThumbnails = channel.metadata.avatar as Image[];
+		}
 		await associateAvatar(video.basic_info.channel_id, authorThumbnails);
-	} else {
-		authorThumbnails = [];
 	}
 
 	const recommendedVideos: VideoBase[] = [];

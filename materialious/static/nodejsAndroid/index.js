@@ -34,6 +34,10 @@ const CORS_HEADERS = [
 	'__sid_auth'
 ].join(', ');
 
+// No socket limit, as before: requests are never queued behind slow ones.
+const httpsKeepAliveAgent = new https.Agent({ keepAlive: true });
+const httpKeepAliveAgent = new http.Agent({ keepAlive: true });
+
 const CORS_ORIGIN = 'https://www.youtube.com';
 const USER_AGENT =
 	'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36(KHTML, like Gecko)';
@@ -48,16 +52,29 @@ function setCorsHeaders(req, res) {
 	res.setHeader('Access-Control-Allow-Credentials', 'true');
 }
 
-function proxyRequest(clientReq, clientRes, parsedUrl, bodyChunks = [], redirectCount = 0) {
+function proxyRequest(
+	clientReq,
+	clientRes,
+	parsedUrl,
+	bodyChunks = [],
+	redirectCount = 0,
+	retried = false
+) {
 	if (redirectCount > MAX_REDIRECTS) {
 		clientRes.writeHead(508, { 'Content-Type': 'text/plain' });
 		return clientRes.end('Too many redirects');
 	}
 
-	const redirectAllowed = clientReq.headers.__redirect !== 'manual';
-	delete clientReq.headers.__redirect;
-	const returnHeadersAsJson = clientReq.headers.__custom_return === 'json-headers';
-	delete clientReq.headers.__custom_return;
+	// Read the control headers once; redirects and retries call this again.
+	if (!clientReq.proxyFlags) {
+		clientReq.proxyFlags = {
+			redirectAllowed: clientReq.headers.__redirect !== 'manual',
+			returnHeadersAsJson: clientReq.headers.__custom_return === 'json-headers'
+		};
+		delete clientReq.headers.__redirect;
+		delete clientReq.headers.__custom_return;
+	}
+	const { redirectAllowed, returnHeadersAsJson } = clientReq.proxyFlags;
 
 	const isHttps = parsedUrl.protocol === 'https:';
 	const httpClient = isHttps ? https : http;
@@ -68,11 +85,18 @@ function proxyRequest(clientReq, clientRes, parsedUrl, bodyChunks = [], redirect
 			...clientReq.headers,
 			host: parsedUrl.host,
 			origin: parsedUrl.origin,
-			'user-agent': USER_AGENT,
-			connection: 'close'
+			'user-agent': USER_AGENT
 		},
+		// Reuse upstream connections: a new TLS handshake per request added
+		// hundreds of milliseconds to every video segment.
+		agent: isHttps ? httpsKeepAliveAgent : httpKeepAliveAgent,
 		rejectUnauthorized: rejectUnauthorized
 	};
+
+	// Hop-by-hop headers belong to the WebView's connection, not the upstream one.
+	for (const key of ['connection', 'keep-alive', 'proxy-connection', 'upgrade']) {
+		delete proxyOptions.headers[key];
+	}
 
 	if (clientReq.headers.__sid_auth) {
 		proxyOptions.headers.cookie = clientReq.headers.__sid_auth;
@@ -152,6 +176,11 @@ function proxyRequest(clientReq, clientRes, parsedUrl, bodyChunks = [], redirect
 	});
 
 	proxyReq.on('error', (err) => {
+		// A kept-alive socket the server has just closed fails before any
+		// response; send the request once more on a fresh connection.
+		if (proxyReq.reusedSocket && err.code === 'ECONNRESET' && !retried && !clientRes.headersSent) {
+			return proxyRequest(clientReq, clientRes, parsedUrl, bodyChunks, redirectCount, true);
+		}
 		console.error('Proxy request error:', err.message);
 		if (!clientRes.headersSent) {
 			clientRes.writeHead(500, { 'Content-Type': 'text/plain' });
