@@ -80,13 +80,14 @@ export function parseWords(vtt: string): Word[] {
 
 		// Styled captions can repeat a cue with the same timing and text (outline + fill).
 		const cueRows = rows.slice(timingIndex + 1);
-		const cueKey = `${start}|${end}|${cueRows.map(cleanText).join('|')}`;
+		const plainRows = cueRows.map(cleanText);
+		const cueKey = `${start}|${end}|${plainRows.join('|')}`;
 		if (cueKey === lastCue) continue;
 		lastCue = cueKey;
 
 		let cueStart = true;
-		for (const row of cueRows) {
-			const plain = cleanText(row);
+		for (const [rowIndex, row] of cueRows.entries()) {
+			const plain = plainRows[rowIndex];
 			if (!plain || plain === lastRow) continue;
 			lastRow = plain;
 

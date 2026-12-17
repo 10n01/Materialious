@@ -66,18 +66,21 @@
 <script lang="ts">
 	import type { VideoPlay } from '#lib/api/model';
 	import { onDestroy, onMount } from 'svelte';
-	import { captionsOffVideoIds, getCaptionUrl } from '#lib/player/captions';
-	import { subtitleSettings, playerCCByDefault } from '#lib/store';
+	import { baseLanguage, captionsOffVideoIds, getCaptionUrl } from '#lib/player/captions';
+	import { subtitleSettings, playerCCByDefault, playerAudioOptions } from '#lib/store';
 	import 'media-captions/styles/captions.css';
 
 	let {
 		video,
 		currentTime = $bindable(),
-		showControls = $bindable()
+		showControls = $bindable(),
+		ready
 	}: {
 		video: VideoPlay;
 		currentTime: number;
 		showControls: boolean;
+		/** Default subtitles are loaded once this settles (the video has started). */
+		ready?: Promise<unknown>;
 	} = $props();
 
 	let captionElement: HTMLElement | undefined = $state();
@@ -105,7 +108,23 @@
 		// Turn subtitles on at load when enabled by default. If the preferred language
 		// is missing, fall back to a manual track, then English (auto-generated).
 		if (hasTracks && get(playerCCByDefault) && !captionsOffVideoIds.has(video.videoId)) {
-			await selectTextTrack('');
+			// Turning a long video's auto-generated captions into cues takes seconds of
+			// CPU on the TV, and it held up loading the video. Wait until it plays;
+			// subtitles turned on or off meanwhile are left as they are. The audio tracks
+			// are known by then: a video with Vietnamese audio (original or dubbed) starts
+			// with subtitles off.
+			let changed = false;
+			let first = true;
+			const unsubscribe = activeCaptionTrack.subscribe(() => {
+				if (!first) changed = true;
+				first = false;
+			});
+			await ready;
+			unsubscribe();
+			const hasVietnameseAudio = get(playerAudioOptions).some(
+				(option) => baseLanguage(option.language) === 'vi'
+			);
+			if (!changed && hasTracks && !hasVietnameseAudio) await selectTextTrack('');
 		}
 	});
 

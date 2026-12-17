@@ -99,6 +99,9 @@
 	let keepAwakeSupported = $state(false);
 	// The media notification, created without holding up playback (see onMount).
 	let musicControlsReady: Promise<unknown> | undefined;
+	// Settles when the video first plays, or loading it ends; default subtitles wait for it.
+	let resolveCaptionsReady: () => void = () => {};
+	const captionsReady = new Promise<void>((resolve) => (resolveCaptionsReady = resolve));
 
 	async function requestKeepAwake() {
 		if (!keepAwakeSupported) return;
@@ -812,9 +815,14 @@
 			});
 		});
 
+		playerElement?.addEventListener('playing', () => resolveCaptionsReady(), { once: true });
+
 		try {
 			await loadVideo();
+			// Not playing after loading (autoplay off): subtitles need not wait any longer.
+			if (playerElement?.paused) resolveCaptionsReady();
 		} catch (error: unknown) {
+			resolveCaptionsReady();
 			console.error('[Materialious Player] loadVideo failed:', error);
 
 			// Fallback to progressive formatStream if available
@@ -946,7 +954,7 @@
 	}}
 	bind:this={playerContainer}
 >
-	<ClosedCaptions video={data.video} bind:currentTime bind:showControls />
+	<ClosedCaptions video={data.video} bind:currentTime bind:showControls ready={captionsReady} />
 
 	<video
 		controls={false}
