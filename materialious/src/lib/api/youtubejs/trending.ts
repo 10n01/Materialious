@@ -8,8 +8,11 @@ import { invidiousItemSchema } from './schema';
 // region-specific "what's popular now" lists and work without Invidious.
 export type TrendingCategory = 'news' | 'finance' | 'business' | 'music' | 'karaoke' | 'sports';
 
-// "100 video nhạc hàng đầu tại Việt Nam": YouTube Charts' weekly playlist.
-const MUSIC_CHART_VN = 'PL4fGSI1pDJn4FPCRZtojwqQro5GPY6cuV';
+// Music: YouTube's results for this search, in its order (mostly hour-long
+// compilations from mix channels), without TikTok remix ones. Searched once a day.
+const MUSIC_QUERY = 'Top Trend nhac Viet';
+const MUSIC_SKIP_TITLE = (title: string) => /remix/i.test(title) && /tik ?tok/i.test(title);
+const MUSIC_MAX_PAGES = 4;
 
 // News: the newest videos (last 24 hours) from major Vietnamese news outlets.
 // (YouTube's News channel was mostly weather bulletins.) Searching an outlet's
@@ -77,10 +80,11 @@ const KARAOKE_QUERIES = [
 const KARAOKE_PER_CHANNEL = 3;
 const VIETNAMESE_LETTERS = /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
 
-// Business: the most viewed videos of the last month on building a one-person company
-// and running a team of AI agents, in English or Vietnamese. Searched in both
-// languages, then kept by title, as a popularity-sorted search drifts off topic
-// (Vietnamese ones mostly into short dramas about CEOs).
+// Business: videos of the last 3 months with over 100k views on building a one-person
+// company and running a team of AI agents, most viewed first (fewer than 20 when
+// not enough qualify). Searched in English only: Vietnamese ones on the topic stay
+// far below 100k views. Kept by title, as a popularity-sorted search drifts off topic.
+// YouTube's upload-date filter has no "3 months": this year's results, 2 pages each.
 const BUSINESS_QUERIES_EN = [
 	'one person company AI',
 	'one person business AI agents',
@@ -89,13 +93,8 @@ const BUSINESS_QUERIES_EN = [
 	'multi agent AI workflow',
 	'AI agent team business'
 ];
-const BUSINESS_QUERIES_VI = [
-	'công ty một người AI',
-	'doanh nghiệp một người AI',
-	'điều phối AI agent',
-	'đội AI agent',
-	'AI agent kinh doanh'
-];
+const BUSINESS_MIN_VIEWS = 100_000;
+const BUSINESS_PAGES = 2;
 const ONE_PERSON =
 	/one[- ]person|1[- ]person|solo ?founder|solopreneur|one[- ]man (business|company)|\b(0|zero|no) employees|một người|một mình/i;
 const ONE_PERSON_CONTEXT =
@@ -134,18 +133,17 @@ const TAB_LIMIT: Record<TrendingCategory, number> = {
 	karaoke: 20,
 	sports: 12
 };
-// Music: under a year ("11 months ago" is kept, "1 year ago" is not).
 const MAX_AGE_DAYS: Record<TrendingCategory, number | undefined> = {
 	news: 31,
 	finance: 31,
-	business: 31,
-	music: 364,
+	business: 92,
+	music: undefined,
 	karaoke: undefined,
 	sports: 31
 };
 
 const CACHE_MS = 10 * 60 * 1000;
-// Holds each tab's full list; Music picks from it again on every load.
+// Holds each tab's full list.
 const cache = new Map<TrendingCategory, { at: number; videos: Video[] }>();
 
 function toVideo(node: Helpers.YTNode): Video | undefined {
@@ -237,15 +235,6 @@ function dropSameTitle(videos: Video[]): Video[] {
 	return kept;
 }
 
-function shuffled<T>(list: T[]): T[] {
-	const copy = [...list];
-	for (let i = copy.length - 1; i > 0; i--) {
-		const j = Math.floor(Math.random() * (i + 1));
-		[copy[i], copy[j]] = [copy[j], copy[i]];
-	}
-	return copy;
-}
-
 function uniqueVideos(nodes: Iterable<Helpers.YTNode>): Video[] {
 	const videos: Video[] = [];
 	const seen = new Set<string>();
@@ -258,136 +247,24 @@ function uniqueVideos(nodes: Iterable<Helpers.YTNode>): Video[] {
 	return videos;
 }
 
-// Music: songs YouTube labels "Made with AI" (altered or synthetic content) are left
-// out, and so are their channels' other songs: the chart carries many AI-sung bolero
-// covers, often with AI-drawn thumbnails. The label is only on the watch page, so each
-// song is looked up once, two at a time, only when it is about to be shown, and the
-// answer is kept on the device. (A hundred lookups at once got this IP blocked.)
-// The label's "Learn more" link is the same in every language.
-const AI_LABEL_LINK = 'answer/15447836';
-// Said in the description instead ("made with AI technology", "AI voice", Suno…).
-// Case-sensitive: lowercase "ai" is Vietnamese for "who" ("với ai", "bằng ai").
-const AI_DESCRIPTION =
-	/[Cc]ông nghệ AI|(bằng|với|hỗ trợ của|tạo bởi) AI\b|[Gg]iọng (ca|hát) AI|\bAI[- ]([Gg]enerated|[Cc]over|[Vv]oice|[Vv]ocals?|[Ss]inger)|[Mm]ade (with|by|using) AI|\b(Suno|Udio)\b/;
-// Words around "AI" that make it a credit ("Hạ Vy AI Bolero", "giọng ca AI") rather
-// than the Vietnamese word "ai" (who) in an all-caps title ("CHẲNG AI HIỂU").
-const AI_WORD_BEFORE = new Set(['giọng', 'ca', 'sĩ', 'nhạc', 'mới', 'cover', 'bày', 'by', 'bằng']);
-const AI_WORD_AFTER = new Set([
-	'cover',
-	'bolero',
-	'music',
-	'song',
-	'singer',
-	'phối',
-	'hát',
-	'generated',
-	'version'
-]);
-const AI_VIDEOS_KEY = 'materialious.trending.aiVideos';
-const AI_CHANNELS_KEY = 'materialious.trending.aiChannels';
-const AI_CHECKS_PER_LOAD = 40;
-const AI_CHECKS_AT_ONCE = 2;
-
-function creditsAi(text: string): boolean {
-	const words = text.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-	return words.some(
-		(word, index) =>
-			word === 'AI' &&
-			(index === words.length - 1 ||
-				AI_WORD_BEFORE.has(words[index - 1]?.toLowerCase()) ||
-				AI_WORD_AFTER.has(words[index + 1]?.toLowerCase()))
-	);
-}
-
-function readStored<T>(key: string, fallback: T): T {
-	try {
-		return JSON.parse(localStorage.getItem(key) ?? 'null') ?? fallback;
-	} catch {
-		return fallback;
-	}
-}
-
-function store(key: string, value: unknown) {
-	try {
-		localStorage.setItem(key, JSON.stringify(value));
-	} catch {
-		// Storage full or unavailable: the songs are looked up again next time.
-	}
-}
-
-/** Whether the watch page labels the song as made with AI, or its description says so. */
-async function isLabelledAi(innertube: Innertube, videoId: string): Promise<boolean> {
-	const response = await innertube.actions.execute('/next', { videoId });
-	const page = JSON.stringify(response.data);
-	if (page.includes('howThisWasMadeSectionViewModel') && page.includes(AI_LABEL_LINK)) return true;
-	const description = page.match(/"attributedDescription":\{"content":"((?:[^"\\]|\\.)*)"/)?.[1];
-	return !!description && AI_DESCRIPTION.test(description);
-}
-
-/** A random pick from the chart without AI-made songs. */
-async function pickMusic(chart: Video[], count: number): Promise<Video[]> {
-	// Labels don't change, so a song's answer is kept (true: AI) while it is in the chart.
-	const verdicts = readStored<Record<string, boolean>>(AI_VIDEOS_KEY, {});
-	const aiChannels = new Set(readStored<string[]>(AI_CHANNELS_KEY, []));
-	const channelOf = (video: Video) => video.authorId || video.author;
-	const isKnownAi = (video: Video) =>
-		verdicts[video.videoId] === true ||
-		aiChannels.has(channelOf(video)) ||
-		creditsAi(video.title) ||
-		creditsAi(video.author);
-
-	const innertube = await getInnertube();
-	const candidates = shuffled(chart);
-	const picked: Video[] = [];
-	let checksLeft = AI_CHECKS_PER_LOAD;
-	let index = 0;
-	while (picked.length < count && index < candidates.length) {
-		const batch: Video[] = [];
-		while (
-			batch.length < AI_CHECKS_AT_ONCE &&
-			picked.length + batch.length < count &&
-			index < candidates.length
-		) {
-			const video = candidates[index++];
-			if (!isKnownAi(video)) batch.push(video);
-		}
-		const results = await Promise.all(
-			batch.map(async (video) => {
-				if (video.videoId in verdicts || checksLeft <= 0) return verdicts[video.videoId] ?? false;
-				checksLeft--;
-				try {
-					const ai = await isLabelledAi(innertube, video.videoId);
-					verdicts[video.videoId] = ai;
-					return ai;
-				} catch (error) {
-					// YouTube refused (too many requests): no more lookups this time;
-					// the song is shown and looked up again next time.
-					console.warn('[Materialious] Trending AI label check failed', video.videoId, error);
-					checksLeft = 0;
-					return false;
-				}
-			})
-		);
-		batch.forEach((video, i) => {
-			if (results[i]) aiChannels.add(channelOf(video));
-			else picked.push(video);
-		});
-	}
-
-	// Keep only answers for songs still in the chart, so the store doesn't grow.
-	const inChart = new Set(chart.map((video) => video.videoId));
-	store(
-		AI_VIDEOS_KEY,
-		Object.fromEntries(Object.entries(verdicts).filter(([id]) => inChart.has(id)))
-	);
-	store(AI_CHANNELS_KEY, [...aiChannels]);
-	return picked;
-}
-
 async function getMusic(): Promise<Video[]> {
-	const innertube = await getInnertube();
-	const playlist = await innertube.getPlaylist(MUSIC_CHART_VN);
-	return uniqueVideos(playlist.items);
+	// Left by earlier versions (AI label checks on the chart; Business's first list).
+	for (const key of ['aiVideos', 'aiChannels', 'business']) {
+		localStorage.removeItem(`materialious.trending.${key}`);
+	}
+
+	const innertube = await getInnertubeFor('VN', 'vi');
+	let search = await innertube.search(MUSIC_QUERY, { type: 'video' });
+	const nodes = [...search.results];
+	const kept = () =>
+		uniqueVideos(nodes).filter((video) => !MUSIC_SKIP_TITLE(video.title));
+	// Most results are TikTok remixes: more pages until the tab is full.
+	for (let page = 1; page < MUSIC_MAX_PAGES && kept().length < TAB_LIMIT.music; page++) {
+		if (!search.has_continuation) break;
+		search = await search.getContinuation();
+		nodes.push(...search.results);
+	}
+	return kept();
 }
 
 type OutletQuery = {
@@ -518,12 +395,17 @@ async function getFinance(): Promise<Video[]> {
 
 async function searchBusiness(innertube: Innertube, query: string): Promise<Video[]> {
 	try {
-		const search = await innertube.search(query, {
+		let search = await innertube.search(query, {
 			type: 'video',
-			upload_date: 'month',
+			upload_date: 'year',
 			prioritize: 'popularity'
 		});
-		return uniqueVideos(search.results);
+		const nodes = [...search.results];
+		for (let page = 1; page < BUSINESS_PAGES && search.has_continuation; page++) {
+			search = await search.getContinuation();
+			nodes.push(...search.results);
+		}
+		return uniqueVideos(nodes);
 	} catch (error) {
 		console.warn('[Materialious] Trending business search failed', query, error);
 		return [];
@@ -531,19 +413,16 @@ async function searchBusiness(innertube: Innertube, query: string): Promise<Vide
 }
 
 async function getBusiness(): Promise<Video[]> {
-	const [english, vietnamese] = await Promise.all([
-		getInnertubeFor('US', 'en'),
-		getInnertubeFor('VN', 'vi')
-	]);
-	const pages = await Promise.all([
-		...BUSINESS_QUERIES_EN.map((query) => searchBusiness(english, query)),
-		...BUSINESS_QUERIES_VI.map((query) => searchBusiness(vietnamese, query))
-	]);
+	const english = await getInnertubeFor('US', 'en');
+	const pages = await Promise.all(
+		BUSINESS_QUERIES_EN.map((query) => searchBusiness(english, query))
+	);
 	const byId = new Map<string, Video>();
 	for (const video of pages.flat()) {
 		if (
 			byId.has(video.videoId) ||
 			video.lengthSeconds <= 60 ||
+			parseViews(video) <= BUSINESS_MIN_VIEWS ||
 			/streamed|trực tiếp/i.test(video.publishedText ?? '') ||
 			!isBusinessTopic(video.title) ||
 			!isEnglishOrVietnamese(video.title)
@@ -623,15 +502,18 @@ const SOURCES: Record<TrendingCategory, () => Promise<Video[]>> = {
 
 // Tabs searched again once a day rather than every 10 minutes. Their list is kept
 // across app restarts, so the same videos show all day.
-const DAILY: TrendingCategory[] = ['business'];
+const DAILY: TrendingCategory[] = ['business', 'music'];
 
 function today(): string {
 	const now = new Date();
 	return `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
 }
 
+// Raise when a tab's search changes, so the new search runs at once instead of tomorrow.
+const DAILY_VERSION = 2;
+
 function dailyKey(category: TrendingCategory): string {
-	return `materialious.trending.${category}`;
+	return `materialious.trending.${category}.v${DAILY_VERSION}`;
 }
 
 function readDaily(category: TrendingCategory): Video[] | undefined {
@@ -676,11 +558,5 @@ async function getTabVideos(category: TrendingCategory): Promise<Video[]> {
 
 export async function getTrendingYTjs(category: TrendingCategory): Promise<Video[]> {
 	const videos = await getTabVideos(category);
-	if (category === 'music') {
-		// A different random pick from the chart each time, most viewed first.
-		return (await pickMusic(videos, TAB_LIMIT.music)).sort(
-			(a, b) => parseViews(b) - parseViews(a)
-		);
-	}
 	return videos.slice(0, TAB_LIMIT[category]);
 }

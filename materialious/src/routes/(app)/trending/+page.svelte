@@ -3,7 +3,7 @@
 	import type { FeedItems } from '#lib/feed';
 
 	// Survives leaving the page, so Back from a video returns to the same tab
-	// and the same list (Music is a new random pick on every load).
+	// and the same list.
 	let rememberedTab: Category = 'news';
 	let shownList: { tab: Category; items: FeedItems } | undefined;
 	let openedVideo = false;
