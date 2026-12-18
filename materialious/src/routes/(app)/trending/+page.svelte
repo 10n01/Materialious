@@ -22,6 +22,7 @@
 	const tabs: { id: TrendingCategory; label: string; icon: string }[] = [
 		{ id: 'news', label: 'tv.trendingNews', icon: 'newspaper' },
 		{ id: 'finance', label: 'tv.trendingFinance', icon: 'show_chart' },
+		{ id: 'business', label: 'tv.trendingBusiness', icon: 'smart_toy' },
 		{ id: 'music', label: 'tv.trendingMusic', icon: 'music_note' },
 		{ id: 'karaoke', label: 'tv.trendingKaraoke', icon: 'mic' },
 		{ id: 'sports', label: 'tv.trendingSports', icon: 'sports_soccer' }
