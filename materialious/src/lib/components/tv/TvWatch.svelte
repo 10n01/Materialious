@@ -23,7 +23,7 @@
 	import { resolveWatchPath } from '#lib/paths';
 	import { delayHistoryFor } from '#lib/watch';
 	import { imageHandleCors, getBestLandscapeThumbnail } from '#lib/images';
-	import { videoLength } from '#lib/numbers';
+	import { cleanNumber, videoLength } from '#lib/numbers';
 	import { relativeTimestamp } from '#lib/time';
 	import { getNextFocus } from '@bbc/tv-lrud-spatial';
 	import { keyCodeMap } from '#lib/utils';
@@ -1197,7 +1197,9 @@
 			<div class="tv-header-info">
 				<h5 class="tv-video-title">{letterCase(data.video.title)}</h5>
 				<div class="tv-video-author">
-					{data.video.author}{#if publishedLabel(data.video)}
+					{data.video.author}{#if data.video.viewCount > 0}
+						<span class="tv-dot">•</span>{cleanNumber(data.video.viewCount)}
+						{$_('views')}{/if}{#if publishedLabel(data.video)}
 						<span class="tv-dot">•</span>{publishedLabel(data.video)}{/if}
 				</div>
 			</div>
