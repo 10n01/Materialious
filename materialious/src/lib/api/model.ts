@@ -334,4 +334,9 @@ export interface VideoWatchHistory {
 	thumbnail: string;
 	videoId: string;
 	type: 'historyVideo';
+	// For the History cards; entries saved before these existed get them when the
+	// video is watched again.
+	viewCount?: number;
+	published?: number;
+	publishedText?: string;
 }

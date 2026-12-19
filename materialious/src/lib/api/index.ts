@@ -443,6 +443,18 @@ export async function updateWatchHistory(
 	await localDb.watchHistory.update(videoId, { progress, watched: new Date() });
 }
 
+/** View count and publish date of a video, for its History card. */
+function historyCardDetails(video: ThumbnailVideo): Partial<VideoWatchHistory> {
+	const details: Partial<VideoWatchHistory> = {};
+	if ('viewCount' in video && video.viewCount) details.viewCount = video.viewCount;
+	if ('publishedText' in video && video.publishedText) {
+		details.publishedText = video.publishedText;
+		details.published =
+			'published' in video && typeof video.published === 'number' ? video.published : 0;
+	}
+	return details;
+}
+
 export async function saveWatchHistory(video: ThumbnailVideo, progress: number = 0) {
 	if (!get(watchHistoryEnabledStore)) return;
 
@@ -450,7 +462,13 @@ export async function saveWatchHistory(video: ThumbnailVideo, progress: number =
 		return saveWatchHistoryBackend(video, progress);
 	}
 
-	if (await localDb.watchHistory.get(video.videoId)) return;
+	const details = historyCardDetails(video);
+	if (await localDb.watchHistory.get(video.videoId)) {
+		if (Object.keys(details).length > 0) {
+			await localDb.watchHistory.update(video.videoId, details);
+		}
+		return;
+	}
 
 	await localDb.watchHistory.add({
 		author: video.author,
@@ -463,7 +481,8 @@ export async function saveWatchHistory(video: ThumbnailVideo, progress: number =
 		thumbnail:
 			'videoThumbnails' in video ? getBestThumbnail(video.videoThumbnails) : video.thumbnail,
 		videoId: video.videoId,
-		type: 'historyVideo'
+		type: 'historyVideo',
+		...details
 	});
 }
 
