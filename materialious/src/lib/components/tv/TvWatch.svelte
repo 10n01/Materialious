@@ -1166,7 +1166,6 @@
 							aria-label={$_('tv.speedToggle')}
 						>
 							<i>speed</i>
-							<span>{$_('tv.speed')}</span>
 							<b class:on={Math.abs(currentSpeed - 1) >= 0.01}>
 								×{currentSpeed.toFixed(currentSpeed * 10 === Math.round(currentSpeed * 10) ? 1 : 2)}
 							</b>
@@ -1180,9 +1179,9 @@
 							onkeydown={handleSettingsMenuKeyDown}
 							onfocus={() => (videoAreaFocus = 'action')}
 							onblur={() => (videoAreaFocus = null)}
+							aria-label={$_('tv.chapters')}
 						>
 							<i>format_list_bulleted</i>
-							<span>{$_('tv.chapters')}</span>
 						</button>
 					</div>
 				{/if}
@@ -1572,8 +1571,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.15rem;
-		min-width: 7rem;
-		padding: 0.25rem;
+		padding: 0.2rem;
 		border-radius: 0.6rem;
 		background: rgba(0, 0, 0, 0.85);
 	}
@@ -1581,7 +1579,8 @@
 	.tv-video-menu-item {
 		display: flex;
 		align-items: center;
-		gap: 0.4rem;
+		justify-content: center;
+		gap: 0.3rem;
 		width: 100%;
 		height: 1.6rem;
 		min-height: 0;
@@ -1603,11 +1602,6 @@
 
 	.tv-video-menu-item i {
 		font-size: 0.9rem;
-	}
-
-	.tv-video-menu-item span {
-		flex: 1;
-		text-align: left;
 	}
 
 	.tv-video-menu-item b {
