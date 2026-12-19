@@ -36,6 +36,7 @@
 	import {
 		findActiveIndex,
 		loadTranscript,
+		withoutSoundTags,
 		type TranscriptSentence
 	} from '#lib/player/transcript';
 	import { translateTranscript } from '#lib/player/translate';
@@ -407,7 +408,7 @@
 						findActiveIndex(sentences, playerCurrentTime),
 						(partial) => {
 							if (transcriptKey !== key) return;
-							transcriptSentences = partial;
+							transcriptSentences = withoutSoundTags(partial);
 							shown();
 						}
 					);
@@ -420,12 +421,13 @@
 					return;
 				}
 				if (transcriptKey !== key) return;
-				transcriptSentences = sentences;
+				transcriptSentences = withoutSoundTags(sentences);
 				shown();
 				return;
 			}
-			transcriptSentences = sentences;
-			transcriptStatus = sentences.length > 0 ? 'ready' : 'empty';
+			// The Vietnamese transcript leaves out "[âm nhạc]", "[ca hát]"...
+			transcriptSentences = transcriptLanguage === 'vi' ? withoutSoundTags(sentences) : sentences;
+			transcriptStatus = transcriptSentences.length > 0 ? 'ready' : 'empty';
 			// Keep the focus in the transcript across a language switch.
 			if (transcriptFocused) tick().then(() => transcriptPanel?.focus());
 		} catch (error) {

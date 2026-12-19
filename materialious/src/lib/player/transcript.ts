@@ -164,6 +164,20 @@ export function parseTranscript(vtt: string): TranscriptSentence[] {
 	return sentences;
 }
 
+// Sound tags of auto-generated captions ("[âm nhạc]", "[ca hát]"), whether in
+// Vietnamese captions or translated from English ones.
+const SOUND_TAG = /\[[^\]]*\]/g;
+
+/** The sentences without sound tags; sentences left with no words are dropped. */
+export function withoutSoundTags(sentences: TranscriptSentence[]): TranscriptSentence[] {
+	return sentences
+		.map((sentence) => ({
+			...sentence,
+			text: sentence.text.replace(SOUND_TAG, ' ').replace(/\s+/g, ' ').trim()
+		}))
+		.filter((sentence) => /[\p{L}\p{N}]/u.test(sentence.text));
+}
+
 export async function loadTranscript(
 	videoId: string,
 	caption: Captions,
