@@ -418,8 +418,13 @@ export async function deleteWatchHistoryItem(videoId: string) {
 	await localDb.watchHistory.delete(videoId);
 }
 
-// Videos playing now that must stay out of history (Shorts, Trending).
+// Videos playing now that must stay out of history (Shorts, and videos not yet
+// watched long enough).
 export const historyExcludedVideoIds = new Set<string>();
+
+// Videos that go to history only after this many seconds of playback (the player
+// saves them then).
+export const pendingHistorySeconds = new Map<string, number>();
 
 export async function updateWatchHistory(
 	videoId: string,

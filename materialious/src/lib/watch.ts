@@ -4,7 +4,8 @@ import {
 	getVideoPage,
 	continueVideoPlayer,
 	saveWatchHistory,
-	historyExcludedVideoIds
+	historyExcludedVideoIds,
+	pendingHistorySeconds
 } from '#lib/api/index';
 import { loadEntirePlaylist } from '#lib/playlist';
 import {
@@ -24,11 +25,12 @@ import type { VideoPlay } from './api/model';
 
 type SearchParamsSource = { searchParams: Pick<URLSearchParams, 'get'> };
 
-let skipHistoryVideoId: string | undefined;
+let historyDelay: { videoId: string; seconds: number } | undefined;
 
-/** The next watch page opened for this video is not saved to history. */
-export function skipHistoryFor(videoId: string) {
-	skipHistoryVideoId = videoId;
+/** The next watch page opened for this video goes to history only after this many
+ *  seconds of playback. */
+export function delayHistoryFor(videoId: string, seconds: number) {
+	historyDelay = { videoId, seconds };
 }
 
 /** Shorts are vertical and at most 3 minutes long. */
@@ -46,12 +48,19 @@ function hasFormatSizes(video: VideoPlay): boolean {
 	);
 }
 
-function recordWatchHistory(video: VideoPlay, skip: boolean) {
-	if (skip || isShortVideo(video)) {
+function recordWatchHistory(video: VideoPlay, delaySeconds: number) {
+	if (isShortVideo(video)) {
 		historyExcludedVideoIds.add(video.videoId);
+		pendingHistorySeconds.delete(video.videoId);
+		return;
+	}
+	if (delaySeconds > 0) {
+		historyExcludedVideoIds.add(video.videoId);
+		pendingHistorySeconds.set(video.videoId, delaySeconds);
 		return;
 	}
 	historyExcludedVideoIds.delete(video.videoId);
+	pendingHistorySeconds.delete(video.videoId);
 	saveWatchHistory(video);
 }
 
@@ -60,8 +69,8 @@ export async function getWatchPage(
 	url: SearchParamsSource,
 	options: { deferHistory?: boolean } = {}
 ) {
-	const skipHistory = skipHistoryVideoId === videoId;
-	skipHistoryVideoId = undefined;
+	const historyDelaySeconds = historyDelay?.videoId === videoId ? historyDelay.seconds : 0;
+	historyDelay = undefined;
 
 	const playerStateRetrieved = get(playerState);
 
@@ -80,7 +89,7 @@ export async function getWatchPage(
 	// Without format sizes (YouTube.js page data) a Short can't be told
 	// apart yet; getWatchDetails records it once the player data is in.
 	if (!options.deferHistory || hasFormatSizes(video)) {
-		recordWatchHistory(video, skipHistory);
+		recordWatchHistory(video, historyDelaySeconds);
 	}
 
 	if (get(deArrowEnabledStore)) {
@@ -111,7 +120,7 @@ export async function getWatchPage(
 		video: video,
 		content: parseDescription(video.videoId, video.descriptionHtml, video.fallbackPatch),
 		playlistId: url.searchParams.get('playlist'),
-		skipHistory,
+		historyDelaySeconds,
 		streamed: {
 			comments: comments
 		}
@@ -169,7 +178,7 @@ export async function getWatchDetails(videoId: string, url: SearchParamsSource) 
 		page.video.ytjs = player.playerData.ytjs;
 	}
 
-	if (!historyRecorded) recordWatchHistory(page.video, page.skipHistory);
+	if (!historyRecorded) recordWatchHistory(page.video, page.historyDelaySeconds);
 
 	return {
 		video: page.video,

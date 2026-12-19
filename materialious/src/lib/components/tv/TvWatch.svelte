@@ -21,6 +21,7 @@
 	import { fade } from 'svelte/transition';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolveWatchPath } from '#lib/paths';
+	import { delayHistoryFor } from '#lib/watch';
 	import { imageHandleCors, getBestLandscapeThumbnail } from '#lib/images';
 	import { videoLength } from '#lib/numbers';
 	import { relativeTimestamp } from '#lib/time';
@@ -224,6 +225,9 @@
 		if (nextVideoId === data.video.videoId) return;
 		// The next video (e.g. recommended) is not from History.
 		clearHistoryVideo();
+		// Recommended videos (and the one played next) go to the watch history after
+		// 30 s of playback; playlist videos as usual.
+		if (!to?.url.searchParams.get('playlist')) delayHistoryFor(nextVideoId, 30);
 		if (goingBackToPrevious) {
 			goingBackToPrevious = false;
 			return;

@@ -15,7 +15,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { beforeNavigate } from '$app/navigation';
 	import { _ } from '#lib/i18n/index';
-	import { skipHistoryFor } from '#lib/watch';
+	import { delayHistoryFor } from '#lib/watch';
 	import { captionsOffVideoIds } from '#lib/player/captions';
 	import { focusLeftNav, isAndroidTv } from '#lib/utils';
 
@@ -120,12 +120,12 @@
 		}
 	}
 
-	// Videos opened from Trending stay out of the watch history.
+	// Videos opened from Trending go to the watch history after 5 minutes of playback.
 	beforeNavigate(({ to }) => {
 		const routeId = to?.route.id ?? '';
 		const videoId = to?.params?.slug;
 		if (videoId && (routeId.endsWith('/tv/[slug]') || routeId.endsWith('/watch/[slug]'))) {
-			skipHistoryFor(videoId);
+			delayHistoryFor(videoId, 5 * 60);
 			// Songs play without subtitles.
 			if (activeTab === 'music' || activeTab === 'karaoke') captionsOffVideoIds.add(videoId);
 			openedVideo = true;

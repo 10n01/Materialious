@@ -68,7 +68,13 @@
 	import { Network, type ConnectionStatus } from '@capacitor/network';
 	import { ScreenOrientation, type ScreenOrientationResult } from '@capacitor/screen-orientation';
 	import ClosedCaptions from './ClosedCaptions.svelte';
-	import { getVideoWatchHistory, updateWatchHistory } from '#lib/api/index';
+	import {
+		getVideoWatchHistory,
+		historyExcludedVideoIds,
+		pendingHistorySeconds,
+		saveWatchHistory,
+		updateWatchHistory
+	} from '#lib/api/index';
 
 	interface Props {
 		data: { video: VideoPlay; content: ParsedDescription; playlistId: string | null };
@@ -794,6 +800,8 @@
 		playerElement?.addEventListener('timeupdate', () => {
 			if (!playerElement) return;
 
+			countPlayedTime(playerElement.currentTime);
+
 			if (!userManualSeeking) {
 				currentTime = playerElement.currentTime ?? 0;
 			}
@@ -870,6 +878,24 @@
 		}
 
 		return toSetTime;
+	}
+
+	// Seconds of this video actually played (seeks don't count), for videos that go
+	// to history only after some playback (see pendingHistorySeconds).
+	let playedSeconds = 0;
+	let lastPlayedTime: number | undefined;
+
+	function countPlayedTime(time: number) {
+		const step = lastPlayedTime === undefined ? 0 : time - lastPlayedTime;
+		lastPlayedTime = time;
+		if (step > 0 && step < 2) playedSeconds += step;
+
+		const videoId = data.video.videoId;
+		const needed = pendingHistorySeconds.get(videoId);
+		if (needed === undefined || playedSeconds < needed) return;
+		pendingHistorySeconds.delete(videoId);
+		historyExcludedVideoIds.delete(videoId);
+		saveWatchHistory(data.video, time).then(() => savePlayerbackHistory());
 	}
 
 	function savePlayerbackHistory() {
