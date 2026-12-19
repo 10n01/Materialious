@@ -9,6 +9,8 @@
 		text: string;
 		icon?: string;
 		action?: ToastAction;
+		// Bottom centre of the screen instead of the bottom right corner.
+		centered?: boolean;
 	}
 
 	export const toaster = new Toaster<ToastData>();
@@ -23,7 +25,7 @@
 
 <div {...toaster.root} style:--toasts={toaster.toasts.length} popover="manual">
 	{#each toaster.toasts as toast (toast.id)}
-		<nav {...toast.content} in:fly={{ y: 60, opacity: 0.9 }} out:fly={{ y: 20 }}>
+		<nav {...toast.content} class:centered={toast.data.centered} in:fly={{ y: 60, opacity: 0.9 }} out:fly={{ y: 20 }}>
 			<p {...toast.title}>
 				{#if toast.data.icon}
 					<i>{toast.data.icon}</i>
@@ -119,6 +121,13 @@
 		align-items: center;
 		border-radius: 0.25rem;
 		gap: 0.5rem;
+	}
+
+	[data-melt-toaster-toast-content].centered {
+		left: 0;
+		right: 0;
+		margin-inline: auto;
+		inline-size: max-content;
 	}
 
 	@media (max-width: 640px) {

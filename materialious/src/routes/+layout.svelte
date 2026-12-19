@@ -12,6 +12,9 @@
 	import { isAndroidTv } from '#lib/utils';
 	import ui from 'beercss';
 	import { App } from '@capacitor/app';
+	import { addToast, toaster } from '#lib/components/Toast.svelte';
+	import { _ } from '#lib/i18n/index';
+	import { get } from 'svelte/store';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import '#lib/css/global.css';
@@ -88,13 +91,30 @@
 		await setStatusBarColor();
 	});
 
+	// With nothing left to go back to, the first Back only warns; a second one within
+	// EXIT_WINDOW_MS closes the app.
+	const EXIT_WINDOW_MS = 2000;
+	let exitArmedAt = 0;
+
 	App.addListener('backButton', async (data) => {
 		if (runBackHandlers()) return;
 		if (data.canGoBack) {
+			exitArmedAt = 0;
 			window.history.back();
-		} else {
-			await App.exitApp();
+			return;
 		}
+		if (Date.now() - exitArmedAt < EXIT_WINDOW_MS) {
+			toaster.removeToast('back-to-exit');
+			await App.exitApp();
+			return;
+		}
+		exitArmedAt = Date.now();
+		toaster.removeToast('back-to-exit');
+		addToast({
+			id: 'back-to-exit',
+			data: { text: get(_)('pressBackAgainToExit'), centered: true },
+			closeDelay: EXIT_WINDOW_MS
+		});
 	});
 
 	App.addListener('appUrlOpen', (data) => {
