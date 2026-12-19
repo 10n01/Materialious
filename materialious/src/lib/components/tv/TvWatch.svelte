@@ -41,6 +41,7 @@
 	import { translateTranscript } from '#lib/player/translate';
 	import TvTranscriptPanel from '#lib/components/tv/TvTranscriptPanel.svelte';
 	import TvUpNextPanel from '#lib/components/tv/TvUpNextPanel.svelte';
+	import TvChaptersPanel from '#lib/components/tv/TvChaptersPanel.svelte';
 	import { clearHistoryVideo, isHistoryVideo } from '#lib/player/historyQueue';
 	import type { WatchDetails } from '#lib/watch';
 
@@ -116,6 +117,13 @@
 	let videoPaused = $state(false);
 	let transcriptPanel: ReturnType<typeof TvTranscriptPanel> | undefined = $state();
 	let upNextPanel: ReturnType<typeof TvUpNextPanel> | undefined = $state();
+	let chaptersPanel: ReturnType<typeof TvChaptersPanel> | undefined = $state();
+	// The right panel lists up next, or the video's chapters (Chapters in the gear menu).
+	let rightPanel: 'upnext' | 'chapters' = $state('upnext');
+	// Gear button on the small video: a menu with the speed and Chapters buttons.
+	let settingsOpen = $state(false);
+	let settingsButton: HTMLButtonElement | undefined = $state();
+	let settingsMenu: HTMLElement | undefined = $state();
 	let transcriptSentences: TranscriptSentence[] = $state([]);
 	let transcriptStatus: 'idle' | 'loading' | 'ready' | 'empty' | 'error' = $state('idle');
 	// Video and caption track the transcript was loaded for.
@@ -462,6 +470,10 @@
 			closeSpeedMenu();
 			return true;
 		}
+		if (settingsOpen) {
+			closeSettings();
+			return true;
+		}
 		if (barHasFocus()) {
 			leavePausedBar();
 			return true;
@@ -529,19 +541,84 @@
 		setSpeed(Math.abs(currentSpeed - 1) < 0.01 ? 0.9 : 1.0);
 	}
 
+	function settingsMenuItems(): HTMLButtonElement[] {
+		return [...(settingsMenu?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
+	}
+
+	function toggleSettings() {
+		if (settingsOpen) {
+			closeSettings();
+			return;
+		}
+		settingsOpen = true;
+		tick().then(() => settingsMenuItems()[0]?.focus());
+	}
+
+	/** Closes the gear menu; the focus goes back to the gear if it was in the menu. */
+	function closeSettings() {
+		const focusInMenu = !!settingsMenu?.contains(document.activeElement);
+		settingsOpen = false;
+		if (focusInMenu) settingsButton?.focus();
+	}
+
+	// The menu goes with the buttons when they hide, and when the focus leaves it.
+	$effect(() => {
+		if (!videoControlsVisible && settingsOpen) closeSettings();
+	});
+
+	function handleSettingsFocusOut(event: FocusEvent) {
+		const next = event.relatedTarget as Node | null;
+		if (!next || !(event.currentTarget as HTMLElement).contains(next)) settingsOpen = false;
+	}
+
+	function toggleChapters() {
+		rightPanel = rightPanel === 'chapters' ? 'upnext' : 'chapters';
+		closeSettings();
+	}
+
+	// Up/Down move in the menu (Down past the last item goes back to the gear);
+	// Left/Right close it.
+	function handleSettingsMenuKeyDown(event: KeyboardEvent) {
+		if (wakeVideoControls(event)) return;
+		if (!event.key.startsWith('Arrow')) return;
+		event.preventDefault();
+		event.stopPropagation();
+		const items = settingsMenuItems();
+		const index = items.indexOf(event.currentTarget as HTMLButtonElement);
+		if (event.key === 'ArrowUp') items[index - 1]?.focus();
+		else if (event.key === 'ArrowDown' && items[index + 1]) items[index + 1].focus();
+		else closeSettings();
+	}
+
+	// Back to up next, keeping the focus in the right panel.
+	function closeChapters() {
+		rightPanel = 'upnext';
+		tick().then(() => {
+			if (!upNextPanel?.focus()) focusVideoArea();
+		});
+	}
+
+	function seekToChapter(time: number) {
+		if (playerElement) playerElement.currentTime = time;
+	}
+
+	function focusRightPanel(): boolean {
+		return (rightPanel === 'chapters' ? chaptersPanel : upNextPanel)?.focus() ?? false;
+	}
+
 	function handleVideoFocusKeyDown(event: KeyboardEvent) {
 		if (wakeVideoControls(event)) return;
 		if (!event.key.startsWith('Arrow')) return;
 		event.preventDefault();
 		if (event.key === 'ArrowDown') transcriptPanel?.focus();
-		else if (event.key === 'ArrowRight') upNextPanel?.focus();
+		else if (event.key === 'ArrowRight') focusRightPanel();
 		else if (event.key === 'ArrowLeft') videoActionButtons().at(-1)?.focus();
 	}
 
-	// Buttons at the bottom right of the video (−10s, play/pause, +10s, CC), then the
-	// full screen one, which is the video itself. Left/Right move along the row.
+	// Buttons at the bottom right of the video (−10s, play/pause, +10s, gear, CC), then
+	// the full screen one, which is the video itself. Left/Right move along the row.
 	function videoActionButtons(): HTMLButtonElement[] {
-		return [...(videoActions?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
+		return [...(videoActions?.querySelectorAll<HTMLButtonElement>('button.tv-video-action') ?? [])];
 	}
 
 	function handleVideoActionKeyDown(event: KeyboardEvent) {
@@ -553,6 +630,7 @@
 		if (event.key === 'ArrowLeft') buttons[index - 1]?.focus();
 		else if (event.key === 'ArrowRight') (buttons[index + 1] ?? videoFocusButton)?.focus();
 		else if (event.key === 'ArrowDown') transcriptPanel?.focus();
+		else if (event.key === 'ArrowUp' && settingsOpen) settingsMenuItems().at(-1)?.focus();
 	}
 
 	function seekBy(seconds: number) {
@@ -578,7 +656,7 @@
 	}
 
 	function handleTranscriptExit(direction: 'up' | 'left' | 'right') {
-		if (direction === 'right' && upNextPanel?.focus()) return;
+		if (direction === 'right' && focusRightPanel()) return;
 		focusVideoArea();
 	}
 
@@ -1074,18 +1152,55 @@
 			>
 				<i>fast_forward</i>
 			</button>
-			<button
-				type="button"
-				class="tv-video-action tv-video-speed"
-				class:on={Math.abs(currentSpeed - 1) >= 0.01}
-				onclick={toggleSlowSpeed}
-				onkeydown={handleVideoActionKeyDown}
-				onfocus={() => (videoAreaFocus = 'action')}
-				onblur={() => (videoAreaFocus = null)}
-				aria-label={$_('tv.speedToggle')}
-			>
-				×{currentSpeed.toFixed(currentSpeed * 10 === Math.round(currentSpeed * 10) ? 1 : 2)}
-			</button>
+			<div class="tv-video-settings" onfocusout={handleSettingsFocusOut}>
+				{#if settingsOpen}
+					<div class="tv-video-menu" bind:this={settingsMenu} role="menu">
+						<button
+							type="button"
+							class="tv-video-menu-item"
+							role="menuitem"
+							onclick={toggleSlowSpeed}
+							onkeydown={handleSettingsMenuKeyDown}
+							onfocus={() => (videoAreaFocus = 'action')}
+							onblur={() => (videoAreaFocus = null)}
+							aria-label={$_('tv.speedToggle')}
+						>
+							<i>speed</i>
+							<span>{$_('tv.speed')}</span>
+							<b class:on={Math.abs(currentSpeed - 1) >= 0.01}>
+								×{currentSpeed.toFixed(currentSpeed * 10 === Math.round(currentSpeed * 10) ? 1 : 2)}
+							</b>
+						</button>
+						<button
+							type="button"
+							class="tv-video-menu-item"
+							class:on={rightPanel === 'chapters'}
+							role="menuitem"
+							onclick={toggleChapters}
+							onkeydown={handleSettingsMenuKeyDown}
+							onfocus={() => (videoAreaFocus = 'action')}
+							onblur={() => (videoAreaFocus = null)}
+						>
+							<i>format_list_bulleted</i>
+							<span>{$_('tv.chapters')}</span>
+						</button>
+					</div>
+				{/if}
+				<button
+					type="button"
+					class="tv-video-action"
+					class:on={settingsOpen || rightPanel === 'chapters' || Math.abs(currentSpeed - 1) >= 0.01}
+					bind:this={settingsButton}
+					onclick={toggleSettings}
+					onkeydown={handleVideoActionKeyDown}
+					onfocus={() => (videoAreaFocus = 'action')}
+					onblur={() => (videoAreaFocus = null)}
+					aria-label={$_('tv.videoSettings')}
+					aria-expanded={settingsOpen}
+				>
+					<i>settings</i>
+				</button>
+			</div>
 			<button
 				type="button"
 				class="tv-video-action"
@@ -1135,14 +1250,25 @@
 		</section>
 
 		<aside class="tv-right-panel">
-			<TvUpNextPanel
-				bind:this={upNextPanel}
-				title={upNextTitle}
-				videos={upNextVideos}
-				currentVideoId={data.video.videoId}
-				onSelect={playUpNext}
-				onExit={focusVideoArea}
-			/>
+			{#if rightPanel === 'chapters'}
+				<TvChaptersPanel
+					bind:this={chaptersPanel}
+					chapters={data.content.timestamps}
+					currentTime={playerCurrentTime}
+					onSelect={seekToChapter}
+					onExit={focusVideoArea}
+					onClose={closeChapters}
+				/>
+			{:else}
+				<TvUpNextPanel
+					bind:this={upNextPanel}
+					title={upNextTitle}
+					videos={upNextVideos}
+					currentVideoId={data.video.videoId}
+					onSelect={playUpNext}
+					onExit={focusVideoArea}
+				/>
+			{/if}
 		</aside>
 	</div>
 {/if}
@@ -1429,19 +1555,74 @@
 		font-size: 0.95rem;
 	}
 
-	.tv-video-action.on i,
-	.tv-video-speed.on {
+	.tv-video-action.on i {
 		color: var(--primary);
 	}
 
-	/* Speed label instead of an icon, a bit wider for "0.9×". */
-	.tv-video-speed {
-		width: auto;
-		min-width: 1.5rem;
-		padding: 0 0.4rem;
-		font-size: 0.62rem;
-		font-weight: 700;
+	/* Gear button with its menu (speed, Chapters) opening above it. */
+	.tv-video-settings {
+		position: relative;
+		display: inline-flex;
+	}
+
+	.tv-video-menu {
+		position: absolute;
+		right: 0;
+		bottom: calc(100% + 0.3rem);
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+		min-width: 7rem;
+		padding: 0.25rem;
+		border-radius: 0.6rem;
+		background: rgba(0, 0, 0, 0.85);
+	}
+
+	.tv-video-menu-item {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		width: 100%;
+		height: 1.6rem;
+		min-height: 0;
+		block-size: 1.6rem;
+		min-block-size: 0;
+		min-inline-size: 0;
+		margin: 0;
+		padding: 0 0.5rem;
+		border: 1.5px solid transparent;
+		border-radius: 0.45rem;
+		background: transparent;
+		color: #fff;
+		font-size: 0.65rem;
+		font-weight: 600;
+		text-transform: none;
+		white-space: nowrap;
+		box-sizing: border-box;
+	}
+
+	.tv-video-menu-item i {
+		font-size: 0.9rem;
+	}
+
+	.tv-video-menu-item span {
+		flex: 1;
+		text-align: left;
+	}
+
+	.tv-video-menu-item b {
 		font-variant-numeric: tabular-nums;
+	}
+
+	.tv-video-menu-item.on i,
+	.tv-video-menu-item b.on {
+		color: var(--primary);
+	}
+
+	.tv-video-menu-item:focus {
+		outline: none;
+		border-color: var(--primary);
+		background: rgba(255, 255, 255, 0.12);
 	}
 
 	.tv-video-action:focus,
