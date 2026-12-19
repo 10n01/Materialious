@@ -9,6 +9,7 @@
 	import { onMount, tick } from 'svelte';
 	import { beforeNavigate } from '$app/navigation';
 	import { markHistoryVideo } from '#lib/player/historyQueue';
+	import { backfillHistoryCards } from '#lib/historyBackfill';
 
 	let { data } = $props();
 
@@ -100,6 +101,14 @@
 			if (!pendingDelete) return false;
 			closeDelete();
 			return true;
+		})
+	);
+
+	// Older entries lack the view count and publish date: fetched slowly while the page
+	// is open (see historyBackfill), each card updated as its details come in.
+	onMount(() =>
+		backfillHistoryCards(videos, (videoId, details) => {
+			videos = videos.map((video) => (video.videoId === videoId ? { ...video, ...details } : video));
 		})
 	);
 </script>
