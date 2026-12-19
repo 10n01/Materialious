@@ -1225,14 +1225,16 @@
 			</div>
 		</div>
 
-		{#if infoDescriptionOnly}
-			<!-- Focusable so the D-pad can scroll it. -->
-			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<div class="tv-description" tabindex="0" bind:this={descriptionBox}>
-				{data.video.description || $_('tv.noDescription')}
-			</div>
-		{:else if hasRecommended}
-			<div class="tv-shelf-section">
+		<!-- The description takes the place of the recommended videos, which stay in
+		     the layout (hidden) so the drawer keeps the same height. -->
+		<div class="tv-drawer-body">
+		{#if hasRecommended}
+			<div
+				class="tv-shelf-section"
+				class:lrud-ignore={infoDescriptionOnly}
+				class:tv-shelf-hidden={infoDescriptionOnly}
+				inert={infoDescriptionOnly}
+			>
 				<h6 class="tv-shelf-title">{$_('recommendedVideos')}</h6>
 				<div class="tv-shelf-row">
 					{#each recommendedList as rec, index (`${index}:${rec.videoId}`)}
@@ -1258,6 +1260,19 @@
 				</div>
 			</div>
 		{/if}
+		{#if infoDescriptionOnly}
+			<!-- Focusable so the D-pad can scroll it. -->
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<div
+				class="tv-description"
+				class:tv-description-over={hasRecommended}
+				tabindex="0"
+				bind:this={descriptionBox}
+			>
+				{data.video.description || $_('tv.noDescription')}
+			</div>
+		{/if}
+		</div>
 	</article>
 {/if}
 
@@ -1882,6 +1897,23 @@
 	.tv-close-btn {
 		width: 1.75rem;
 		padding: 0;
+	}
+
+	.tv-drawer-body {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+	}
+
+	.tv-shelf-hidden {
+		visibility: hidden;
+	}
+
+	/* Over the hidden recommended videos, filling their space. */
+	.tv-description-over {
+		position: absolute;
+		inset: 0;
 	}
 
 	.tv-description {
