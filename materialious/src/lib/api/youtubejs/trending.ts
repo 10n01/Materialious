@@ -80,14 +80,14 @@ const KARAOKE_QUERIES = [
 const KARAOKE_PER_CHANNEL = 3;
 const VIETNAMESE_LETTERS = /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
 
-// Business: videos of the last 3 months with over 100k views on building a one-person
+// Business: videos of the last 6 months with over 100k views on building a one-person
 // company and running a team of AI agents, most viewed first (fewer than 20 when
 // not enough qualify). Searched in English only: Vietnamese ones on the topic stay
 // far below 100k views. Kept by title, as a popularity-sorted search drifts off topic.
-// YouTube's upload-date filter has no "3 months": this year's results, 2 pages each.
+// YouTube's upload-date filter has no "6 months": this year's results, 2 pages each.
 const BUSINESS_QUERIES_EN = [
-	'one person company AI',
-	'one person business AI agents',
+	'one person companies',
+	'one person business',
 	'solo founder AI agents',
 	'orchestrate AI agents',
 	'multi agent AI workflow',
@@ -136,7 +136,7 @@ const TAB_LIMIT: Record<TrendingCategory, number> = {
 const MAX_AGE_DAYS: Record<TrendingCategory, number | undefined> = {
 	news: 31,
 	finance: 31,
-	business: 92,
+	business: 183,
 	music: undefined,
 	karaoke: undefined,
 	sports: 31
