@@ -121,12 +121,13 @@
 	}
 
 	// Videos opened from Trending go to the watch history after 5 minutes of playback;
-	// Karaoke and Sports ones never do.
+	// News, Karaoke and Sports ones never do.
 	beforeNavigate(({ to }) => {
 		const routeId = to?.route.id ?? '';
 		const videoId = to?.params?.slug;
 		if (videoId && (routeId.endsWith('/tv/[slug]') || routeId.endsWith('/watch/[slug]'))) {
-			const neverInHistory = activeTab === 'karaoke' || activeTab === 'sports';
+			const neverInHistory =
+				activeTab === 'news' || activeTab === 'karaoke' || activeTab === 'sports';
 			delayHistoryFor(videoId, neverInHistory ? Infinity : 5 * 60);
 			// Songs play without subtitles.
 			if (activeTab === 'music' || activeTab === 'karaoke') captionsOffVideoIds.add(videoId);
