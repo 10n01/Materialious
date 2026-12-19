@@ -3,6 +3,7 @@ import { USER_AGENT } from 'bgutils-js/utils';
 import { getInnertube } from '.';
 import type { Video } from '../model';
 import { invidiousItemSchema } from './schema';
+import { parseCount } from '#lib/numbers';
 
 // YouTube removed its Trending page (2025). These sources still carry
 // region-specific "what's popular now" lists and work without Invidious.
@@ -194,23 +195,8 @@ function newestFirst(a: Video, b: Video): number {
 	);
 }
 
-const COUNT_SUFFIX: [RegExp, number][] = [
-	[/^(k|n|nghìn|ngàn)$/, 1e3],
-	[/^(m|tr|triệu)$/, 1e6],
-	[/^(b|t|tỷ)$/, 1e9]
-];
-
-/** View count from "10M views", "2.6M", "3,5 Tr lượt xem", "12.345 lượt xem"… */
 function parseViews(video: Video): number {
-	if (video.viewCount) return video.viewCount;
-	const match = (video.viewCountText ?? '').toLowerCase().match(/([\d.,]+)\s*(\p{L}*)/u);
-	if (!match) return 0;
-	const suffix = COUNT_SUFFIX.find(([pattern]) => pattern.test(match[2]));
-	// With a suffix the separator is decimal ("2.6M", "3,5 Tr"); without one it groups thousands.
-	const number = suffix
-		? Number(match[1].replace(',', '.'))
-		: Number(match[1].replace(/[.,]/g, ''));
-	return Number.isFinite(number) ? number * (suffix?.[1] ?? 1) : 0;
+	return video.viewCount || parseCount(video.viewCountText ?? '');
 }
 
 function titleKey(title: string): string {

@@ -184,9 +184,9 @@ export async function getVideoPageYTjs(videoId: string): Promise<VideoPlay> {
 			}
 		});
 
-		const viewCountText = (
-			recommended.metadata.metadata.metadata_rows[1]?.metadata_parts?.[0]?.text?.text ?? ''
-		).split(' ')[0];
+		// Whole ("6,2 N lượt xem"): the card reads the number and its unit from it.
+		const viewCountText =
+			recommended.metadata.metadata.metadata_rows[1]?.metadata_parts?.[0]?.text?.text ?? '';
 
 		recommendedVideos.push({
 			videoThumbnails: (recommended?.content_image.image as Thumbnail[]) || [],

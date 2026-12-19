@@ -3,7 +3,7 @@
 	import { resolveWatchPath } from '#lib/paths';
 	import { getBestLandscapeThumbnail, imageHandleCors, youtubeThumbnail } from '#lib/images';
 	import { letterCase } from '#lib/letterCasing';
-	import { cleanNumber, videoLength } from '#lib/numbers';
+	import { compactNumber, parseCount, videoLength } from '#lib/numbers';
 	import { onDestroy, onMount } from 'svelte';
 	import { _ } from '#lib/i18n/index';
 	import { get } from 'svelte/store';
@@ -32,6 +32,15 @@
 	}
 
 	let { video = $bindable(), playlistId = '', sideways = $bindable(false) }: Props = $props();
+
+	// "6.2K views", in English like the date beside it (YouTube's text follows the
+	// session language). Live counts ("watching") and unreadable text stay as given.
+	function viewsLabel(): string {
+		const text = ('viewCountText' in video ? video.viewCountText : '') ?? '';
+		if (/watching|đang xem/i.test(text)) return text;
+		const views = ('viewCount' in video ? video.viewCount : 0) || parseCount(text);
+		return views > 0 ? `${compactNumber(views)} ${$_('views')}` : text;
+	}
 
 	function getRelativePublished() {
 		if (!('published' in video)) return '';
@@ -418,15 +427,12 @@
 							{/if}
 
 							{#if !('publishedText' in video) && 'viewCountText' in video}
-								<span>
-									{video.viewCountText ?? cleanNumber(video.viewCount ?? 0)}
-									{$_('views')}
-								</span>
+								<span>{viewsLabel()}</span>
 							{/if}
 
 							{#if 'published' in video}
 								<span>
-									{video.viewCountText ?? cleanNumber(video.viewCount ?? 0)}
+									{viewsLabel()}
 									•
 									{getRelativePublished()}
 								</span>
