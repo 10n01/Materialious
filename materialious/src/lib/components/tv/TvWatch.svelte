@@ -510,6 +510,11 @@
 		(videoPlayButton ?? videoFocusButton)?.focus();
 	}
 
+	// From the chapters, the small video is entered on its rightmost button (full screen).
+	function focusVideoRightmost() {
+		(videoFocusButton ?? videoPlayButton)?.focus();
+	}
+
 	function pokeVideoControls() {
 		videoControlsVisible = true;
 		clearTimeout(videoControlsTimer);
@@ -1222,7 +1227,10 @@
 		<section class="tv-bottom-panel">
 			<div class="tv-now-playing">
 				<h5>{letterCase(data.video.title)}</h5>
-				<span>{data.video.author}</span>
+				<div class="tv-now-playing-meta">
+					<span>{data.video.author}</span>
+					{#if publishedLabel(data.video)}<span>{publishedLabel(data.video)}</span>{/if}
+				</div>
 				{#if transcriptLanguage}
 					<div
 						class="tv-transcript-lang"
@@ -1257,7 +1265,7 @@
 					chapters={data.content.timestamps}
 					currentTime={playerCurrentTime}
 					onSelect={seekToChapter}
-					onExit={focusVideoArea}
+					onExit={focusVideoRightmost}
 					onClose={closeChapters}
 				/>
 			{:else}
@@ -1644,7 +1652,7 @@
 
 	.tv-now-playing {
 		display: flex;
-		align-items: baseline;
+		align-items: center;
 		gap: 0.6rem;
 		min-width: 0;
 		padding: 0 0.6rem 0.25rem;
@@ -1654,11 +1662,22 @@
 	.tv-now-playing h5 {
 		margin: 0;
 		min-width: 0;
-		font-size: 0.9rem;
+		font-size: 0.8rem;
 		font-weight: 700;
-		white-space: nowrap;
+		line-height: 1.3;
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		-webkit-box-orient: vertical;
 		overflow: hidden;
-		text-overflow: ellipsis;
+	}
+
+	.tv-now-playing-meta {
+		flex-shrink: 0;
+		max-width: 35%;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
 	}
 
 	.tv-transcript-lang {
@@ -1692,9 +1711,7 @@
 	}
 
 
-	.tv-now-playing span {
-		flex-shrink: 0;
-		max-width: 35%;
+	.tv-now-playing-meta span {
 		font-size: 0.75rem;
 		color: rgba(255, 255, 255, 0.6);
 		white-space: nowrap;

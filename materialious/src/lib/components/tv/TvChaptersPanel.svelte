@@ -118,7 +118,7 @@
 				onclick={() => onSelect(chapter.time)}
 			>
 				<span class="tv-chapter-time">
-					{#if index === currentIndex}<i>equalizer</i>{:else}{chapter.timePretty}{/if}
+					{chapter.timePretty}
 				</span>
 				<span class="tv-chapter-name">{chapter.title}</span>
 			</button>
@@ -216,6 +216,11 @@
 		background: rgba(255, 255, 255, 0.08);
 	}
 
+	.tv-chapter-item.current .tv-chapter-time,
+	.tv-chapter-item.current .tv-chapter-name {
+		color: var(--primary);
+	}
+
 	.tv-chapter-item:focus {
 		outline: none;
 		border-color: var(--primary);
@@ -226,22 +231,17 @@
 		flex-shrink: 0;
 		min-width: 2.6rem;
 		font-size: 0.68rem;
-		font-weight: 700;
+		font-weight: 400;
 		line-height: 1.5;
 		font-variant-numeric: tabular-nums;
 		color: rgba(255, 255, 255, 0.6);
-	}
-
-	.tv-chapter-time i {
-		font-size: 0.95rem;
-		color: var(--primary);
 	}
 
 	.tv-chapter-name {
 		flex: 1;
 		min-width: 0;
 		font-size: 0.74rem;
-		font-weight: 600;
+		font-weight: 400;
 		line-height: 1.4;
 		display: -webkit-box;
 		-webkit-line-clamp: 2;
