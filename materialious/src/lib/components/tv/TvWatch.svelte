@@ -453,6 +453,8 @@
 		if (showInfo) closeInfo();
 		if (isSeeking) stopSeeking();
 		showControls = false;
+		// A video with chapters opens on them; otherwise on up next.
+		rightPanel = data.content.timestamps?.length ? 'chapters' : 'upnext';
 		mode = 'panels';
 		tick().then(focusVideoArea);
 	}
@@ -558,7 +560,8 @@
 			return;
 		}
 		settingsOpen = true;
-		tick().then(() => settingsMenuItems()[0]?.focus());
+		// The menu opens above the gear, so the focus starts on its bottom item.
+		tick().then(() => settingsMenuItems().at(-1)?.focus());
 	}
 
 	/** Closes the gear menu; the focus goes back to the gear if it was in the menu. */
