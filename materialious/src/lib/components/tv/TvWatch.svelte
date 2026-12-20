@@ -1228,8 +1228,10 @@
 			<div class="tv-now-playing">
 				<h5>{letterCase(data.video.title)}</h5>
 				<div class="tv-now-playing-meta">
-					<span>{data.video.author}</span>
-					{#if publishedLabel(data.video)}<span>{publishedLabel(data.video)}</span>{/if}
+					<span class="tv-now-playing-author">{data.video.author}</span>
+					{#if publishedLabel(data.video)}
+						<span class="tv-now-playing-date">{publishedLabel(data.video)}</span>
+					{/if}
 				</div>
 				{#if transcriptLanguage}
 					<div
@@ -1650,16 +1652,18 @@
 		border-top: 1px solid rgba(255, 255, 255, 0.08);
 	}
 
+	/* Title (two lines) | channel over date | transcript language, all centred on one axis. */
 	.tv-now-playing {
 		display: flex;
 		align-items: center;
-		gap: 0.6rem;
+		gap: 0.9rem;
 		min-width: 0;
-		padding: 0 0.6rem 0.25rem;
+		padding: 0.15rem 0.6rem 0.45rem;
 		border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 	}
 
 	.tv-now-playing h5 {
+		flex: 1;
 		margin: 0;
 		min-width: 0;
 		font-size: 0.8rem;
@@ -1674,16 +1678,21 @@
 
 	.tv-now-playing-meta {
 		flex-shrink: 0;
-		max-width: 35%;
+		max-width: 32%;
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
+		align-items: flex-end;
+		justify-content: center;
+		gap: 0.1rem;
+		text-align: right;
+		line-height: 1.3;
 	}
 
 	.tv-transcript-lang {
 		flex-shrink: 0;
-		margin-left: auto;
-		align-self: center;
+		/* Sits close to the channel and date beside it. */
+		margin-left: -0.4rem;
 		display: inline-flex;
 		align-items: center;
 		gap: 0.15rem;
@@ -1712,11 +1721,20 @@
 
 
 	.tv-now-playing-meta span {
-		font-size: 0.75rem;
-		color: rgba(255, 255, 255, 0.6);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+
+	.tv-now-playing-author {
+		font-size: 0.72rem;
+		font-weight: 600;
+		color: rgba(255, 255, 255, 0.85);
+	}
+
+	.tv-now-playing-date {
+		font-size: 0.66rem;
+		color: rgba(255, 255, 255, 0.5);
 	}
 
 	.tv-right-panel {
