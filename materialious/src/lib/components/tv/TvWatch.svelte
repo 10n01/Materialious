@@ -1646,11 +1646,14 @@
 		left: 0;
 		top: calc(var(--tv-video-top) + var(--tv-video-height));
 		bottom: 0;
+		/* BeerCSS gives a section a 1rem top margin, a gap under the video. */
+		margin: 0;
 		width: var(--tv-column-width);
 		display: flex;
 		flex-direction: column;
-		/* Text inside (title row, transcript) has 0.6rem of its own, so it lines up with the video. */
-		padding: 0.3rem calc(var(--tv-video-left) - 0.6rem) 0.1rem;
+		/* Text inside (title row, transcript) has 0.6rem of its own, so its left edge lines up
+		   with the video; on the right it runs on to the panel edge. */
+		padding: 0.3rem 0.4rem 0.1rem calc(var(--tv-video-left) - 0.6rem);
 		box-sizing: border-box;
 		background: #0e0e12;
 		border-top: 1px solid rgba(255, 255, 255, 0.08);
@@ -1663,7 +1666,6 @@
 		gap: 0.9rem;
 		min-width: 0;
 		padding: 0 0.6rem 0.25rem;
-		border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 	}
 
 	.tv-now-playing h5 {
@@ -1747,6 +1749,8 @@
 		right: 0;
 		bottom: 0;
 		left: var(--tv-column-width);
+		/* BeerCSS gives an aside a 1rem top margin. */
+		margin: 0;
 		box-sizing: border-box;
 		background: #16161b;
 		border-left: 1px solid rgba(255, 255, 255, 0.08);
