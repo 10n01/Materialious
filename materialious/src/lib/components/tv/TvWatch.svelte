@@ -1646,8 +1646,9 @@
 		left: 0;
 		top: calc(var(--tv-video-top) + var(--tv-video-height));
 		bottom: 0;
-		/* BeerCSS gives a section a 1rem top margin, a gap under the video. */
-		margin: 0;
+		/* BeerCSS gives a section after another element a 1rem top margin (a gap under the
+		   video), with a selector too specific to outrank without !important. */
+		margin: 0 !important;
 		width: var(--tv-column-width);
 		display: flex;
 		flex-direction: column;
@@ -1749,8 +1750,8 @@
 		right: 0;
 		bottom: 0;
 		left: var(--tv-column-width);
-		/* BeerCSS gives an aside a 1rem top margin. */
-		margin: 0;
+		/* Same BeerCSS 1rem top margin as the bottom panel. */
+		margin: 0 !important;
 		box-sizing: border-box;
 		background: #16161b;
 		border-left: 1px solid rgba(255, 255, 255, 0.08);
