@@ -1425,18 +1425,21 @@
 	}
 
 	/* 3-panel layout: video top-left (16:9), transcript below it, up next on the right. */
-	/* Left column (video over transcript) is 70% wide; the video is centred in it. */
+	/* Left column (video over transcript) is 70% wide; the video is centred in it, a little
+	   below the top edge. The title row and transcript line up with the video's edges, and
+	   their spacing is kept tight so the transcript loses no room to that top gap. */
 	.tv-stage,
 	.tv-panels {
 		--tv-column-width: 70vw;
 		--tv-video-width: 61vw;
+		--tv-video-top: 1vw;
 		--tv-video-height: calc(var(--tv-video-width) * 9 / 16);
 		--tv-video-left: calc((var(--tv-column-width) - var(--tv-video-width)) / 2);
 	}
 
 	.tv-stage.panels :global(#player-container) {
 		position: fixed;
-		top: 0;
+		top: var(--tv-video-top);
 		left: var(--tv-video-left);
 		width: var(--tv-video-width);
 		height: var(--tv-video-height);
@@ -1479,7 +1482,7 @@
 
 	.tv-video-focus {
 		position: absolute;
-		top: 0;
+		top: var(--tv-video-top);
 		left: var(--tv-video-left);
 		width: var(--tv-video-width);
 		height: var(--tv-video-height);
@@ -1500,7 +1503,7 @@
 	/* Elapsed / total time at the bottom left of the small video, shown with the buttons. */
 	.tv-video-time {
 		position: absolute;
-		top: calc(var(--tv-video-height) - 2rem);
+		top: calc(var(--tv-video-top) + var(--tv-video-height) - 2rem);
 		left: calc(var(--tv-video-left) + 0.5rem);
 		display: inline-flex;
 		opacity: 0;
@@ -1528,7 +1531,7 @@
 	   video area has focus. Left/Right move between them. */
 	.tv-video-actions {
 		position: absolute;
-		top: calc(var(--tv-video-height) - 2rem);
+		top: calc(var(--tv-video-top) + var(--tv-video-height) - 2rem);
 		right: calc(100vw - var(--tv-video-left) - var(--tv-video-width) + 0.5rem);
 		display: flex;
 		gap: 0.2rem;
@@ -1641,12 +1644,13 @@
 	.tv-bottom-panel {
 		position: absolute;
 		left: 0;
-		top: var(--tv-video-height);
+		top: calc(var(--tv-video-top) + var(--tv-video-height));
 		bottom: 0;
 		width: var(--tv-column-width);
 		display: flex;
 		flex-direction: column;
-		padding: 0.5rem 1rem 0.25rem;
+		/* Text inside (title row, transcript) has 0.6rem of its own, so it lines up with the video. */
+		padding: 0.3rem calc(var(--tv-video-left) - 0.6rem) 0.1rem;
 		box-sizing: border-box;
 		background: #0e0e12;
 		border-top: 1px solid rgba(255, 255, 255, 0.08);
@@ -1658,7 +1662,7 @@
 		align-items: center;
 		gap: 0.9rem;
 		min-width: 0;
-		padding: 0.15rem 0.6rem 0.45rem;
+		padding: 0 0.6rem 0.25rem;
 		border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 	}
 
